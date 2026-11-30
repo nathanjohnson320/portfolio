@@ -5,6 +5,7 @@ import Html exposing (Html)
 import Html.Attributes as Attr
 import Layout
 import List
+import OpenGraph
 import SiteMeta
 
 page : List Article -> Html msg
@@ -17,7 +18,7 @@ page articles =
         { title = ""
         , description = SiteMeta.defaultDescription
         , path = "index.html"
-        , type_ = "website"
+        , type_ = OpenGraph.Website
         }
         (Html.div []
             [ Html.div [ Attr.class "hero" ]

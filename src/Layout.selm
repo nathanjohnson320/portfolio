@@ -14,7 +14,7 @@ type alias Options =
     { title : String
     , description : String
     , path : String
-    , type_ : String
+    , type_ : OpenGraph.ObjectType
     }
 
 layout : Options -> Html msg -> Html msg

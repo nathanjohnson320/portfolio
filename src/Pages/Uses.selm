@@ -4,6 +4,7 @@ import Html exposing (Html)
 import Html.Attributes as Attr
 import Layout
 import List
+import OpenGraph
 
 type alias Tool =
     { title : String
@@ -58,7 +59,7 @@ page =
         { title = "Uses"
         , description = "Tools I use to build software, stay productive, or just enjoy."
         , path = "uses/index.html"
-        , type_ = "website"
+        , type_ = OpenGraph.Website
         }
         (Html.div []
             [ Layout.pageHeading

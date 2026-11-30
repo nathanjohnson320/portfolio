@@ -3,6 +3,7 @@ module Pages.About exposing (page)
 import Html exposing (Html)
 import Html.Attributes as Attr
 import Layout
+import OpenGraph
 import String
 
 page : Html msg
@@ -11,7 +12,7 @@ page =
         { title = "About"
         , description = "I'm Nathan Johnson. Software engineer and oil painter based in Tallinn, Estonia."
         , path = "about/index.html"
-        , type_ = "website"
+        , type_ = OpenGraph.Website
         }
         (Html.div [ Attr.class "about" ]
             [ Html.img

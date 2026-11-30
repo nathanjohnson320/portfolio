@@ -3,6 +3,7 @@ module Pages.Terms exposing (page)
 import Html exposing (Html)
 import Html.Attributes as Attr
 import Layout
+import OpenGraph
 
 page : Html msg
 page =
@@ -10,7 +11,7 @@ page =
         { title = "Terms of Use"
         , description = "Terms for career.paintbynate.art — content may not be scraped or used to train AI."
         , path = "terms/index.html"
-        , type_ = "website"
+        , type_ = OpenGraph.Website
         }
         (Html.article [ Attr.class "prose terms" ]
             [ Html.h1 [] [ Html.text "Terms of Use" ]
