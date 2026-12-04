@@ -162,20 +162,20 @@ headingHtml trimmed =
         level =
             headingLevel trimmed
 
-        text =
-            headingText trimmed
+        kids =
+            inline (headingText trimmed)
     in
     if level == 1 then
-        Html.h1 [] [ Html.text text ]
+        Html.h1 [] kids
 
     else if level == 2 then
-        Html.h2 [] [ Html.text text ]
+        Html.h2 [] kids
 
     else if level == 3 then
-        Html.h3 [] [ Html.text text ]
+        Html.h3 [] kids
 
     else
-        Html.h4 [] [ Html.text text ]
+        Html.h4 [] kids
 
 headingLevel : String -> Int
 headingLevel trimmed =
