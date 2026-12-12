@@ -1,9 +1,10 @@
+# Local Selm project config (`selm wrangler check` from worker/).
+# Cloudflare Workers Builds / production deploy use the repo-root wrangler.toml.
 name = "portfolio"
 main = "build/js/app.js"
 compatibility_date = "2024-11-01"
 compatibility_flags = ["nodejs_compat"]
 
-# Required for fetch-mailbox fallback (RPC selmMailbox is preferred).
 [vars]
 SELM_MAILBOX_TOKEN = "change-me"
 RATE_LIMIT_PEPPER = "change-me"
@@ -16,17 +17,5 @@ class_name = "SelmObject"
 tag = "v1"
 new_sqlite_classes = ["SelmObject"]
 
-# Static HTML from `selm export --out public` (run from repo root).
-# Cloudflare serves matching files before the Worker; /api/* hits Server.Program.
 [assets]
 directory = "../public"
-
-[[routes]]
-pattern = "career.paintbynate.art"
-custom_domain = true
-
-[observability]
-enabled = true
-
-# Required for Workers Builds preview deployments.
-[previews]

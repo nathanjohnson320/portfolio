@@ -43,4 +43,4 @@ Set a real `RATE_LIMIT_PEPPER` (and `SELM_MAILBOX_TOKEN`) via Wrangler vars/secr
 selm deploy
 ```
 
-Runs `generate_articles`, `export --out public`, `selm make` in `worker/`, then `wrangler deploy` from `worker/`.
+Runs `generate_articles`, `export --out public`, builds/wraps the Worker under `worker/`, then `wrangler deploy` from the repo root (where Cloudflare Workers Builds also looks for `wrangler.toml`).

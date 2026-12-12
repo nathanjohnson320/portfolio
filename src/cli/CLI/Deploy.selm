@@ -33,7 +33,7 @@ steps =
     [ ( "selm", [ "generate_articles" ] )
     , ( "selm", [ "export", "--out", "public" ] )
     , ( "bash", [ "-lc", "cd worker && selm make && node wrap-entry.mjs" ] )
-    , ( "bash", [ "-lc", "cd worker && wrangler deploy" ] )
+    , ( "wrangler", [ "deploy" ] )
     ]
 
 init : ( Model, Cmd Msg )

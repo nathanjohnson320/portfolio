@@ -19,9 +19,12 @@ node smoke.mjs
 
 ## Deploy
 
-Prefer `selm deploy` from the repo root. Or:
+Prefer `selm deploy` from the repo root (uses root `wrangler.toml`). Or:
 
 ```sh
 (cd .. && selm generate_articles && selm export --out public)
-selm make && node wrap-entry.mjs && npx wrangler deploy
+selm make && node wrap-entry.mjs
+(cd .. && npx wrangler deploy)
 ```
+
+Commit `build/js/app.js` and `build/js/app.inner.js` after wrap so Cloudflare Workers Builds can deploy without a Selm toolchain.
