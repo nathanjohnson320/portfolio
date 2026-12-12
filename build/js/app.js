@@ -10647,16 +10647,6 @@ var $author$project$Pages$Article$commentsSection = F3(
 								[
 									$selm$html$Html$text('Post comment')
 								]))
-						])),
-					A2(
-					$selm$html$Html$p,
-					_List_fromArray(
-						[
-							$selm$html$Html$Attributes$class('comments-note')
-						]),
-					_List_fromArray(
-						[
-							$selm$html$Html$text('One comment per article per hour.')
 						]))
 				]));
 	});
