@@ -75,6 +75,11 @@ commentsSection articleId comments notice =
                 , Attr.attribute "maxlength" "4000"
                 ]
                 []
+            , Html.p [ Attr.class "comments-note" ]
+                [ Html.text "Comments are public. Name and text are stored; IPs are hashed for rate limiting and not kept raw. See the "
+                , Html.a [ Attr.href "/privacy" ] [ Html.text "privacy notice" ]
+                , Html.text "."
+                ]
             , Html.button [ Attr.type_ "submit" ] [ Html.text "Post comment" ]
             ]
         ]

@@ -22,6 +22,7 @@ import Pages.About as AboutPage
 import Pages.Article as ArticlePage
 import Pages.Articles as ArticlesPage
 import Pages.Home as HomePage
+import Pages.Privacy as PrivacyPage
 import Pages.Projects as ProjectsPage
 import Pages.Terms as TermsPage
 import Pages.Uses as UsesPage
@@ -119,6 +120,9 @@ pageResponse path articles =
 
         "/terms" ->
             htmlPage TermsPage.page
+
+        "/privacy" ->
+            htmlPage PrivacyPage.page
 
         "/feed.xml" ->
             -- Workers Server only exposes text/html helpers; RSS body is still valid XML.

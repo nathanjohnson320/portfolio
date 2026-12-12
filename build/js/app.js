@@ -8945,6 +8945,17 @@ var $author$project$Layout$layout = F2(
 														[
 															$selm$html$Html$text('Terms')
 														])),
+													$selm$html$Html$text(' · '),
+													A2(
+													$selm$html$Html$a,
+													_List_fromArray(
+														[
+															$selm$html$Html$Attributes$href('/privacy')
+														]),
+													_List_fromArray(
+														[
+															$selm$html$Html$text('Privacy')
+														])),
 													$selm$html$Html$text(' — content may not be used to train AI.')
 												]))
 										]))
@@ -12459,6 +12470,27 @@ var $author$project$Pages$Article$commentsSection = F3(
 								]),
 							_List_Nil),
 							A2(
+							$selm$html$Html$p,
+							_List_fromArray(
+								[
+									$selm$html$Html$Attributes$class('comments-note')
+								]),
+							_List_fromArray(
+								[
+									$selm$html$Html$text('Comments are public. Name and text are stored; IPs are hashed for rate limiting and not kept raw. See the '),
+									A2(
+									$selm$html$Html$a,
+									_List_fromArray(
+										[
+											$selm$html$Html$Attributes$href('/privacy')
+										]),
+									_List_fromArray(
+										[
+											$selm$html$Html$text('privacy notice')
+										])),
+									$selm$html$Html$text('.')
+								])),
+							A2(
 							$selm$html$Html$button,
 							_List_fromArray(
 								[
@@ -14290,6 +14322,217 @@ var $author$project$Pages$Terms$page = A2(
 							]))
 					]))
 			])));
+var $author$project$Pages$Privacy$page = A2(
+	$author$project$Layout$layout,
+	{path: 'privacy/index.html', title: 'Privacy', type_: $author$project$OpenGraph$Website, description: 'How career.paintbynate.art handles personal data from comments and contact.'},
+	A2(
+		$selm$html$Html$article,
+		_List_fromArray(
+			[
+				$selm$html$Html$Attributes$class('prose terms')
+			]),
+		_List_fromArray(
+			[
+				A2(
+				$selm$html$Html$h1,
+				_List_Nil,
+				_List_fromArray(
+					[
+						$selm$html$Html$text('Privacy')
+					])),
+				A3(
+				$selm$html$Html$node,
+				'time',
+				_List_Nil,
+				_List_fromArray(
+					[
+						$selm$html$Html$text('Effective December 12, 2026')
+					])),
+				A2(
+				$selm$html$Html$div,
+				_List_fromArray(
+					[
+						$selm$html$Html$Attributes$class('article-body')
+					]),
+				_List_fromArray(
+					[
+						A2(
+						$selm$html$Html$p,
+						_List_Nil,
+						_List_fromArray(
+							[
+								$selm$html$Html$text('This notice explains how Nathan Johnson (“I”) handle personal data on career.paintbynate.art. It covers blog comments and ordinary contact. I am the controller for that data. Questions or requests: '),
+								A2(
+								$selm$html$Html$a,
+								_List_fromArray(
+									[
+										$selm$html$Html$Attributes$href('mailto:nate@paintbynate.art')
+									]),
+								_List_fromArray(
+									[
+										$selm$html$Html$text('nate@paintbynate.art')
+									])),
+								$selm$html$Html$text('.')
+							])),
+						A2(
+						$selm$html$Html$h2,
+						_List_Nil,
+						_List_fromArray(
+							[
+								$selm$html$Html$text('What I collect')
+							])),
+						A2(
+						$selm$html$Html$h3,
+						_List_Nil,
+						_List_fromArray(
+							[
+								$selm$html$Html$text('Blog comments')
+							])),
+						A2(
+						$selm$html$Html$p,
+						_List_Nil,
+						_List_fromArray(
+							[
+								$selm$html$Html$text('When you post a comment on an article, I store:')
+							])),
+						A2(
+						$selm$html$Html$ul,
+						_List_Nil,
+						_List_fromArray(
+							[
+								A2(
+								$selm$html$Html$li,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$selm$html$Html$text('The name you enter')
+									])),
+								A2(
+								$selm$html$Html$li,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$selm$html$Html$text('The comment text')
+									])),
+								A2(
+								$selm$html$Html$li,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$selm$html$Html$text('When it was posted')
+									])),
+								A2(
+								$selm$html$Html$li,
+								_List_Nil,
+								_List_fromArray(
+									[
+										$selm$html$Html$text('A one-way hash used only for rate limiting (SHA-256 of a secret pepper plus your IP). Raw IP addresses are not stored.')
+									]))
+							])),
+						A2(
+						$selm$html$Html$p,
+						_List_Nil,
+						_List_fromArray(
+							[
+								$selm$html$Html$text('Comments are published on the article page and are visible to other visitors.')
+							])),
+						A2(
+						$selm$html$Html$h3,
+						_List_Nil,
+						_List_fromArray(
+							[
+								$selm$html$Html$text('Contact')
+							])),
+						A2(
+						$selm$html$Html$p,
+						_List_Nil,
+						_List_fromArray(
+							[
+								$selm$html$Html$text('If you email me (for example via the address on the About page), I receive whatever you put in that message, plus ordinary email metadata. That lives in my mail, not in the site’s comment database.')
+							])),
+						A2(
+						$selm$html$Html$h2,
+						_List_Nil,
+						_List_fromArray(
+							[
+								$selm$html$Html$text('Why I process it')
+							])),
+						A2(
+						$selm$html$Html$p,
+						_List_Nil,
+						_List_fromArray(
+							[
+								$selm$html$Html$text('Comments are processed so I can show and moderate public discussion on articles, and to limit spam (one comment per article per hour per client hash). Email is processed so I can reply. The legal basis is that you asked for the service (posting a public comment or sending a message), and my legitimate interest in running a personal site without abuse.')
+							])),
+						A2(
+						$selm$html$Html$h2,
+						_List_Nil,
+						_List_fromArray(
+							[
+								$selm$html$Html$text('Cookies and tracking')
+							])),
+						A2(
+						$selm$html$Html$p,
+						_List_Nil,
+						_List_fromArray(
+							[
+								$selm$html$Html$text('This site does not set analytics, advertising, or other non-essential cookies. Comment posting does not rely on browser cookies. The site is hosted on Cloudflare; their infrastructure may process request logs under their own terms as the hosting provider.')
+							])),
+						A2(
+						$selm$html$Html$h2,
+						_List_Nil,
+						_List_fromArray(
+							[
+								$selm$html$Html$text('How long I keep it')
+							])),
+						A2(
+						$selm$html$Html$p,
+						_List_Nil,
+						_List_fromArray(
+							[
+								$selm$html$Html$text('Comments stay in the site database until you ask me to remove them or I remove them for moderation. Rate-limit hashes are kept with the comment row. Email is kept only as long as I need it to handle the conversation.')
+							])),
+						A2(
+						$selm$html$Html$h2,
+						_List_Nil,
+						_List_fromArray(
+							[
+								$selm$html$Html$text('Your rights')
+							])),
+						A2(
+						$selm$html$Html$p,
+						_List_Nil,
+						_List_fromArray(
+							[
+								$selm$html$Html$text('Depending on where you live (including under the GDPR in the EU/EEA), you may ask to access, correct, or delete personal data I hold about you, or to object to certain processing. For a comment, email '),
+								A2(
+								$selm$html$Html$a,
+								_List_fromArray(
+									[
+										$selm$html$Html$Attributes$href('mailto:nate@paintbynate.art')
+									]),
+								_List_fromArray(
+									[
+										$selm$html$Html$text('nate@paintbynate.art')
+									])),
+								$selm$html$Html$text(' with enough detail to find the post (article URL, name used, approximate time). I will respond as soon as I reasonably can.')
+							])),
+						A2(
+						$selm$html$Html$h2,
+						_List_Nil,
+						_List_fromArray(
+							[
+								$selm$html$Html$text('Changes')
+							])),
+						A2(
+						$selm$html$Html$p,
+						_List_Nil,
+						_List_fromArray(
+							[
+								$selm$html$Html$text('I may update this notice when the site’s data practices change. The effective date at the top of this page will change when it does.')
+							]))
+					]))
+			])));
 var $author$project$Pages$Articles$articleItem = function (item) {
 	return A2(
 		$selm$html$Html$li,
@@ -14462,6 +14705,8 @@ var $author$project$Main$pageResponse = F2(
 				return $author$project$Main$htmlPage($author$project$Pages$Uses$page);
 			case '/terms':
 				return $author$project$Main$htmlPage($author$project$Pages$Terms$page);
+			case '/privacy':
+				return $author$project$Main$htmlPage($author$project$Pages$Privacy$page);
 			case '/feed.xml':
 				return A2($selm$server$Server$text, 200, $author$project$Feed$xml);
 			default:
