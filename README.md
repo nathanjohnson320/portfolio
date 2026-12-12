@@ -36,4 +36,4 @@ selm make
 npx wrangler deploy
 ```
 
-Build output stays local (`build/` is gitignored). Deploy from a machine with Selm on `PATH`.
+Commit `build/js/app.js` after `selm make` so Cloudflare Workers Builds can deploy without a Selm toolchain.

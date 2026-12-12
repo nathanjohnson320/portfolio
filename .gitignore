@@ -1,12 +1,16 @@
 *.beam
 *.ez
-/build
 /elm-stuff
 erl_crash.dump
 node_modules
 .DS_Store
 .wrangler/
 .tool-versions
+
+# Worker/JS build (commit app.js so Cloudflare Workers Builds can deploy)
+/build/**
+!/build/js/
+!/build/js/app.js
 
 # Generate CLI (BEAM) build artifacts
 /tools/generate/build
