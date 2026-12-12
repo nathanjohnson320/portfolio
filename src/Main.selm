@@ -1,10 +1,11 @@
 module Main exposing (main)
 
-{-| Cloudflare Worker: Html SSR pages + Durable Object SQLite comments API.
+{-| Cloudflare Worker: Html SSR pages + Durable Object SQLite comments.
 
-Static binaries (images, CSS, `comments.js`, …) come from Wrangler `[assets]`.
-Matching asset paths are served by Cloudflare first; everything else hits this
-`Server.Program` gate (`/`, `/articles/...`, `/api/comments/...`, `/feed.xml`).
+Static binaries (images, CSS, …) come from Wrangler `[assets]`. Matching asset
+paths are served by Cloudflare first; everything else hits this `Server.Program`
+gate. Article comments are SSR'd into `/articles/<id>`; the form POSTs back to
+the same path (no client JavaScript).
 -}
 
 import ArticlesData exposing (Article)
@@ -72,20 +73,22 @@ handle request =
         articles =
             Articles.all
     in
-    case commentsArticleId path of
+    case articleIdFromPath path of
         Just articleId ->
-            case Fetch.method request of
-                Fetch.GET ->
-                    Server.callMap CommentBox.subject
-                        5000
-                        (\r -> CommentBox.List articleId r)
-                        (\msg -> Server.text 200 msg)
+            case List.find (\post -> post.id == articleId) articles of
+                Just post ->
+                    case Fetch.method request of
+                        Fetch.GET ->
+                            articleGet post
 
-                Fetch.POST ->
-                    postComment request articleId
+                        Fetch.POST ->
+                            articlePost request post
 
-                _ ->
-                    Server.text 405 "use GET or POST"
+                        _ ->
+                            Server.text 405 "use GET or POST"
+
+                Nothing ->
+                    Server.text 404 ("not found: " ++ path)
 
         Nothing ->
             case Fetch.method request of
@@ -121,27 +124,61 @@ pageResponse path articles =
             Server.text 200 Feed.xml
 
         _ ->
-            case articleIdFromPath path of
-                Just id ->
-                    case List.find (\post -> post.id == id) articles of
-                        Just post ->
-                            htmlPage (ArticlePage.page post)
+            Server.text 404 ("not found: " ++ path ++ " (static files come from [assets])")
 
-                        Nothing ->
-                            Server.text 404 ("not found: " ++ path)
+articleGet : Article -> Server.Response
+articleGet post =
+    Server.callMap CommentBox.subject
+        5000
+        (\r -> CommentBox.List post.id r)
+        (\raw -> htmlPage (ArticlePage.page post (ArticlePage.parseComments raw) ArticlePage.NoNotice))
 
-                Nothing ->
-                    Server.text 404 ("not found: " ++ path ++ " (static files come from [assets])")
+articlePost : Server.Request -> Article -> Server.Response
+articlePost request post =
+    let
+        clientHash =
+            hashClient request
+
+        ( author, body ) =
+            parseFormComment (Server.bodyText request)
+    in
+    if String.isEmpty author || String.isEmpty body then
+        articleWithNotice post (ArticlePage.BadRequest "Name and comment are required.")
+
+    else if String.length author > 80 then
+        articleWithNotice post (ArticlePage.BadRequest "Name is too long.")
+
+    else if String.length body > 4000 then
+        articleWithNotice post (ArticlePage.BadRequest "Comment is too long.")
+
+    else
+        Server.callMap CommentBox.subject
+            5000
+            (\r -> CommentBox.Add post.id author body clientHash r)
+            (\msg -> mapAddThenRender post msg)
+
+mapAddThenRender : Article -> String -> Server.Response
+mapAddThenRender post msg =
+    if msg == "rate_limited" then
+        articleWithNotice post ArticlePage.RateLimited
+
+    else if String.startsWith "created:" msg then
+        articleWithNotice post ArticlePage.Posted
+
+    else
+        articleWithNotice post (ArticlePage.Failed msg)
+
+{-| Load comments then SSR the article (used after POST and for validation errors). -}
+articleWithNotice : Article -> ArticlePage.Notice -> Server.Response
+articleWithNotice post notice =
+    Server.callMap CommentBox.subject
+        5000
+        (\r -> CommentBox.List post.id r)
+        (\raw -> htmlPage (ArticlePage.page post (ArticlePage.parseComments raw) notice))
 
 htmlPage : Html.Html msg -> Server.Response
 htmlPage view =
-    -- JS VirtualDom SSR remaps <script> → <p> (XSS guard). Inject the comments
-    -- client after toDocument so /comments.js actually loads.
-    Server.html 200
-        (String.replace "</body>"
-            ("<script src=\"/comments.js\" defer></script></body>")
-            (Html.toDocument view)
-        )
+    Server.html 200 (Html.toDocument view)
 
 normalize : String -> String
 normalize path =
@@ -180,83 +217,6 @@ dropHtmlSuffix id =
 
     else
         id
-
-postComment : Server.Request -> String -> Server.Response
-postComment request articleId =
-    let
-        clientHash =
-            hashClient request
-
-        raw =
-            Server.bodyText request
-
-        ( author, body ) =
-            parseCommentBody request raw
-    in
-    if not (validArticleId articleId) then
-        Server.text 400 "invalid article id"
-
-    else if String.isEmpty author || String.isEmpty body then
-        Server.text 400 "author and body required"
-
-    else if String.length author > 80 then
-        Server.text 400 "author too long"
-
-    else if String.length body > 4000 then
-        Server.text 400 "body too long"
-
-    else
-        Server.callMap CommentBox.subject
-            5000
-            (\r -> CommentBox.Add articleId author body clientHash r)
-            mapAddReply
-
-mapAddReply : String -> Server.Response
-mapAddReply msg =
-    if msg == "rate_limited" then
-        Server.text 429 "one comment per article per hour"
-
-    else if String.startsWith "created:" msg then
-        Server.text 201 msg
-
-    else
-        Server.text 500 msg
-
-commentsArticleId : String -> Maybe String
-commentsArticleId path =
-    let
-        prefix =
-            "/api/comments/"
-    in
-    if String.startsWith prefix path then
-        let
-            rest =
-                String.dropLeft (String.length prefix) path
-                    |> String.split "/"
-                    |> List.head
-                    |> Maybe.withDefault ""
-                    |> String.trim
-        in
-        if rest == "" then
-            Nothing
-
-        else
-            Just rest
-
-    else
-        Nothing
-
-validArticleId : String -> Bool
-validArticleId id =
-    String.length id
-        > 0
-        && String.length id
-        <= 200
-        && String.all isArticleIdChar id
-
-isArticleIdChar : Char -> Bool
-isArticleIdChar c =
-    Char.isAlphaNum c || c == '-' || c == '_'
 
 hashClient : Server.Request -> String
 hashClient request =
@@ -306,29 +266,10 @@ nonemptyOrUnknown value =
     else
         value
 
-{-| Prefer `author\\nbody` (comments.js). Fall back to form-urlencoded fields.
--}
-parseCommentBody : Server.Request -> String -> ( String, String )
-parseCommentBody request raw =
-    let
-        contentType =
-            Maybe.withDefault "" (Server.requestHeader request "content-type")
-                |> String.toLower
-    in
-    if String.contains "application/x-www-form-urlencoded" contentType then
-        ( formField "author" raw, formField "body" raw )
-
-    else
-        splitAuthorBody raw
-
-splitAuthorBody : String -> ( String, String )
-splitAuthorBody raw =
-    case String.split "\n" raw of
-        first :: rest ->
-            ( String.trim first, String.trim (String.join "\n" rest) )
-
-        [] ->
-            ( "", "" )
+{-| HTML form posts `application/x-www-form-urlencoded` (`author` + `body`). -}
+parseFormComment : String -> ( String, String )
+parseFormComment raw =
+    ( formField "author" raw, formField "body" raw )
 
 formField : String -> String -> String
 formField name raw =
@@ -355,7 +296,6 @@ formField name raw =
 
 percentDecode : String -> String
 percentDecode value =
-    -- Enough for comment text: spaces as + already handled; %XX for punctuation.
     value
         |> String.replace "%0A" "\n"
         |> String.replace "%0D" ""

@@ -1,4 +1,4 @@
-/** Smoke portfolio Worker: Html SSR pages + comment APIs (mock DO; no assets). */
+/** Smoke portfolio Worker: Html SSR pages + article comment form (mock DO; no assets). */
 import fs from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
@@ -68,32 +68,6 @@ class FakeSql {
       .all(...bindings)
       .map((row) => ({ ...row }));
     return new FakeSqlCursor(rows);
-  }
-}
-
-class FakeKv {
-  constructor(map) {
-    this.map = map;
-  }
-  get(key) {
-    return this.map.has(key) ? this.map.get(key) : undefined;
-  }
-  put(key, value) {
-    if (value === null || value === undefined) {
-      this.map.delete(key);
-      return;
-    }
-    this.map.set(key, value);
-  }
-  delete(key) {
-    this.map.delete(key);
-  }
-  list(prefix) {
-    const start = String(prefix || "");
-    return [...this.map.keys()]
-      .map(String)
-      .filter((k) => !start || k.startsWith(start))
-      .sort();
   }
 }
 
@@ -207,44 +181,44 @@ async function check(pathname, expectStatus, expectBody, init = {}, headers = {}
   return body;
 }
 
+const article = "/articles/2020-10-01-building-a-terminal-internet-radio-player";
+
 await check("/", 200, "Nathan Johnson");
 await check("/about", 200, "I'm Nathan Johnson");
 await check("/articles", 200, "Writing on software");
 await check("/feed.xml", 200, "<rss version=\"2.0\">");
-await check(
-  "/articles/2020-10-01-building-a-terminal-internet-radio-player",
-  200,
-  'data-article-id="2020-10-01-building-a-terminal-internet-radio-player"',
-);
+await check(article, 200, "No comments yet.");
+await check(article, 200, 'class="comments"');
 await check("/missing", 404, "not found");
 
-const article = "2020-10-01-building-a-terminal-internet-radio-player";
-const api = `/api/comments/${article}`;
-
-await check(api, 200, "");
-await check(api, 201, "created:1", {
+await check(article, 200, "Thanks — your comment was posted.", {
   method: "POST",
-  body: "Ada\nGreat write-up on terminal radio.",
+  headers: { "content-type": "application/x-www-form-urlencoded" },
+  body: "author=Ada&body=Great+write-up+on+terminal+radio.",
 });
-await check(api, 429, "one comment per article per hour", {
+await check(article, 200, "Ada");
+await check(article, 200, "One comment per article per hour.", {
   method: "POST",
-  body: "Ada\nTrying again too soon.",
+  headers: { "content-type": "application/x-www-form-urlencoded" },
+  body: "author=Ada&body=Trying+again+too+soon.",
 });
 await check(
-  api,
-  201,
-  "created:2",
+  article,
+  200,
+  "Grace",
   {
     method: "POST",
-    body: "Grace\nDifferent client can still post.",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: "author=Grace&body=Different+client+can+still+post.",
   },
   { "CF-Connecting-IP": "198.51.100.20" },
 );
-await check(api, 400, "author and body required", {
+await check(article, 200, "Name and comment are required.", {
   method: "POST",
-  body: "OnlyAuthor",
+  headers: { "content-type": "application/x-www-form-urlencoded" },
+  body: "author=OnlyAuthor",
 });
-await check(api, 200, "Ada");
-await check(api, 200, "Grace");
+await check(article, 200, "Great write-up on terminal radio.");
+await check(article, 200, "Different client can still post.");
 
 console.log("smoke passed");

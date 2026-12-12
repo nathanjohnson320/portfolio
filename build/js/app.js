@@ -5326,601 +5326,6 @@ function _Platform_mergeExportsDebug(moduleName, obj, exports)
 
 
 
-function _Hash_bytesToU8(bytes)
-{
-	return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-}
-
-
-function _Hash_u8ToBytes(u8)
-{
-	var copy = new Uint8Array(u8.byteLength);
-	copy.set(u8);
-	return new DataView(copy.buffer);
-}
-
-
-function _Hash_nodeCrypto()
-{
-	try
-	{
-		if (typeof require === 'function')
-		{
-			return require('node:crypto');
-		}
-	}
-	catch (_err)
-	{
-	}
-	return null;
-}
-
-
-function _Hash_sha256Node(u8)
-{
-	var crypto = _Hash_nodeCrypto();
-	if (!crypto)
-	{
-		return null;
-	}
-	return new Uint8Array(crypto.createHash('sha256').update(u8).digest());
-}
-
-
-function _Hash_hmacSha256Node(key, message)
-{
-	var crypto = _Hash_nodeCrypto();
-	if (!crypto)
-	{
-		return null;
-	}
-	return new Uint8Array(
-		crypto.createHmac('sha256', key).update(message).digest()
-	);
-}
-
-
-// Pure SHA-256 (FIPS 180-4) for Workers without nodejs_compat.
-
-var _Hash_K = new Uint32Array([
-	0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-	0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-	0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-	0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-	0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-	0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-	0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-	0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
-]);
-
-
-function _Hash_rotr(x, n)
-{
-	return (x >>> n) | (x << (32 - n));
-}
-
-
-function _Hash_sha256Pure(u8)
-{
-	var bitLenHi = Math.floor(u8.byteLength / 0x20000000);
-	var bitLenLo = (u8.byteLength << 3) >>> 0;
-	var withPad = u8.byteLength + 1;
-	var padLen = (withPad % 64 <= 56) ? (56 - (withPad % 64)) : (120 - (withPad % 64));
-	var total = withPad + padLen + 8;
-	var buf = new Uint8Array(total);
-	buf.set(u8);
-	buf[u8.byteLength] = 0x80;
-	var view = new DataView(buf.buffer);
-	view.setUint32(total - 8, bitLenHi, false);
-	view.setUint32(total - 4, bitLenLo, false);
-
-	var h0 = 0x6a09e667;
-	var h1 = 0xbb67ae85;
-	var h2 = 0x3c6ef372;
-	var h3 = 0xa54ff53a;
-	var h4 = 0x510e527f;
-	var h5 = 0x9b05688c;
-	var h6 = 0x1f83d9ab;
-	var h7 = 0x5be0cd19;
-	var w = new Uint32Array(64);
-
-	for (var offset = 0; offset < total; offset += 64)
-	{
-		for (var i = 0; i < 16; i++)
-		{
-			w[i] = view.getUint32(offset + i * 4, false);
-		}
-		for (var j = 16; j < 64; j++)
-		{
-			var s0 = _Hash_rotr(w[j - 15], 7) ^ _Hash_rotr(w[j - 15], 18) ^ (w[j - 15] >>> 3);
-			var s1 = _Hash_rotr(w[j - 2], 17) ^ _Hash_rotr(w[j - 2], 19) ^ (w[j - 2] >>> 10);
-			w[j] = (w[j - 16] + s0 + w[j - 7] + s1) >>> 0;
-		}
-
-		var a = h0;
-		var b = h1;
-		var c = h2;
-		var d = h3;
-		var e = h4;
-		var f = h5;
-		var g = h6;
-		var h = h7;
-
-		for (var t = 0; t < 64; t++)
-		{
-			var S1 = _Hash_rotr(e, 6) ^ _Hash_rotr(e, 11) ^ _Hash_rotr(e, 25);
-			var ch = (e & f) ^ (~e & g);
-			var temp1 = (h + S1 + ch + _Hash_K[t] + w[t]) >>> 0;
-			var S0 = _Hash_rotr(a, 2) ^ _Hash_rotr(a, 13) ^ _Hash_rotr(a, 22);
-			var maj = (a & b) ^ (a & c) ^ (b & c);
-			var temp2 = (S0 + maj) >>> 0;
-
-			h = g;
-			g = f;
-			f = e;
-			e = (d + temp1) >>> 0;
-			d = c;
-			c = b;
-			b = a;
-			a = (temp1 + temp2) >>> 0;
-		}
-
-		h0 = (h0 + a) >>> 0;
-		h1 = (h1 + b) >>> 0;
-		h2 = (h2 + c) >>> 0;
-		h3 = (h3 + d) >>> 0;
-		h4 = (h4 + e) >>> 0;
-		h5 = (h5 + f) >>> 0;
-		h6 = (h6 + g) >>> 0;
-		h7 = (h7 + h) >>> 0;
-	}
-
-	var out = new Uint8Array(32);
-	var outView = new DataView(out.buffer);
-	outView.setUint32(0, h0, false);
-	outView.setUint32(4, h1, false);
-	outView.setUint32(8, h2, false);
-	outView.setUint32(12, h3, false);
-	outView.setUint32(16, h4, false);
-	outView.setUint32(20, h5, false);
-	outView.setUint32(24, h6, false);
-	outView.setUint32(28, h7, false);
-	return out;
-}
-
-
-function _Hash_sha256Bytes(u8)
-{
-	return _Hash_sha256Node(u8) || _Hash_sha256Pure(u8);
-}
-
-
-function _Hash_hmacSha256Pure(keyU8, messageU8)
-{
-	var block = 64;
-	var key = keyU8;
-	if (key.byteLength > block)
-	{
-		key = _Hash_sha256Pure(key);
-	}
-	var keyPad = new Uint8Array(block);
-	keyPad.set(key);
-
-	var ipad = new Uint8Array(block);
-	var opad = new Uint8Array(block);
-	for (var i = 0; i < block; i++)
-	{
-		ipad[i] = keyPad[i] ^ 0x36;
-		opad[i] = keyPad[i] ^ 0x5c;
-	}
-
-	var inner = new Uint8Array(block + messageU8.byteLength);
-	inner.set(ipad);
-	inner.set(messageU8, block);
-	var innerHash = _Hash_sha256Pure(inner);
-
-	var outer = new Uint8Array(block + 32);
-	outer.set(opad);
-	outer.set(innerHash, block);
-	return _Hash_sha256Pure(outer);
-}
-
-
-function _Hash_sha256(bytes)
-{
-	return _Hash_u8ToBytes(_Hash_sha256Bytes(_Hash_bytesToU8(bytes)));
-}
-
-
-var _Hash_hmacSha256 = F2(function (key, message)
-{
-	var keyU8 = _Hash_bytesToU8(key);
-	var messageU8 = _Hash_bytesToU8(message);
-	var digest = _Hash_hmacSha256Node(keyU8, messageU8) || _Hash_hmacSha256Pure(keyU8, messageU8);
-	return _Hash_u8ToBytes(digest);
-});
-
-
-var _Hash_equal = F2(function (left, right)
-{
-	var a = _Hash_bytesToU8(left);
-	var b = _Hash_bytesToU8(right);
-	if (a.byteLength !== b.byteLength)
-	{
-		return false;
-	}
-	var diff = 0;
-	for (var i = 0; i < a.byteLength; i++)
-	{
-		diff |= a[i] ^ b[i];
-	}
-	return diff === 0;
-});
-
-
-function _Hash_toHex(bytes)
-{
-	var u8 = _Hash_bytesToU8(bytes);
-	var hex = '';
-	for (var i = 0; i < u8.byteLength; i++)
-	{
-		var byte = u8[i];
-		hex += (byte < 16 ? '0' : '') + byte.toString(16);
-	}
-	return hex;
-}
-
-
-function _Hash_fromHex(string)
-{
-	var raw = String(string);
-	if (raw.length % 2 !== 0)
-	{
-		return $selm$core$Maybe$Nothing;
-	}
-	if (!/^[0-9a-fA-F]*$/.test(raw))
-	{
-		return $selm$core$Maybe$Nothing;
-	}
-	var out = new Uint8Array(raw.length / 2);
-	for (var i = 0; i < out.byteLength; i++)
-	{
-		out[i] = parseInt(raw.substr(i * 2, 2), 16);
-	}
-	return $selm$core$Maybe$Just(_Hash_u8ToBytes(out));
-}
-
-
-// BYTES
-
-function _Bytes_width(bytes)
-{
-	return bytes.byteLength;
-}
-
-var _Bytes_getHostEndianness = F2(function(le, be)
-{
-	return _Scheduler_binding(function(callback)
-	{
-		callback(_Scheduler_succeed(new Uint8Array(new Uint32Array([1]))[0] === 1 ? le : be));
-	});
-});
-
-
-// ENCODERS
-
-function _Bytes_encode(encoder)
-{
-	var mutableBytes = new DataView(new ArrayBuffer($selm$bytes$Bytes$Encode$getWidth(encoder)));
-	$selm$bytes$Bytes$Encode$write(encoder)(mutableBytes)(0);
-	return mutableBytes;
-}
-
-
-// SIGNED INTEGERS
-
-var _Bytes_write_i8  = F3(function(mb, i, n) { mb.setInt8(i, n); return i + 1; });
-var _Bytes_write_i16 = F4(function(mb, i, n, isLE) { mb.setInt16(i, n, isLE); return i + 2; });
-var _Bytes_write_i32 = F4(function(mb, i, n, isLE) { mb.setInt32(i, n, isLE); return i + 4; });
-
-
-// UNSIGNED INTEGERS
-
-var _Bytes_write_u8  = F3(function(mb, i, n) { mb.setUint8(i, n); return i + 1 ;});
-var _Bytes_write_u16 = F4(function(mb, i, n, isLE) { mb.setUint16(i, n, isLE); return i + 2; });
-var _Bytes_write_u32 = F4(function(mb, i, n, isLE) { mb.setUint32(i, n, isLE); return i + 4; });
-
-
-// FLOATS
-
-var _Bytes_write_f32 = F4(function(mb, i, n, isLE) { mb.setFloat32(i, n, isLE); return i + 4; });
-var _Bytes_write_f64 = F4(function(mb, i, n, isLE) { mb.setFloat64(i, n, isLE); return i + 8; });
-
-
-// BYTES
-
-var _Bytes_write_bytes = F3(function(mb, offset, bytes)
-{
-	for (var i = 0, len = bytes.byteLength, limit = len - 4; i <= limit; i += 4)
-	{
-		mb.setUint32(offset + i, bytes.getUint32(i));
-	}
-	for (; i < len; i++)
-	{
-		mb.setUint8(offset + i, bytes.getUint8(i));
-	}
-	return offset + len;
-});
-
-
-// STRINGS
-
-function _Bytes_getStringWidth(string)
-{
-	for (var width = 0, i = 0; i < string.length; i++)
-	{
-		var code = string.charCodeAt(i);
-		width +=
-			(code < 0x80) ? 1 :
-			(code < 0x800) ? 2 :
-			(code < 0xD800 || 0xDBFF < code) ? 3 : (i++, 4);
-	}
-	return width;
-}
-
-var _Bytes_write_string = F3(function(mb, offset, string)
-{
-	for (var i = 0; i < string.length; i++)
-	{
-		var code = string.charCodeAt(i);
-		offset +=
-			(code < 0x80)
-				? (mb.setUint8(offset, code)
-				, 1
-				)
-				:
-			(code < 0x800)
-				? (mb.setUint16(offset, 0xC080 /* 0b1100000010000000 */
-					| (code >>> 6 & 0x1F /* 0b00011111 */) << 8
-					| code & 0x3F /* 0b00111111 */)
-				, 2
-				)
-				:
-			(code < 0xD800 || 0xDBFF < code)
-				? (mb.setUint16(offset, 0xE080 /* 0b1110000010000000 */
-					| (code >>> 12 & 0xF /* 0b00001111 */) << 8
-					| code >>> 6 & 0x3F /* 0b00111111 */)
-				, mb.setUint8(offset + 2, 0x80 /* 0b10000000 */
-					| code & 0x3F /* 0b00111111 */)
-				, 3
-				)
-				:
-			(code = (code - 0xD800) * 0x400 + string.charCodeAt(++i) - 0xDC00 + 0x10000
-			, mb.setUint32(offset, 0xF0808080 /* 0b11110000100000001000000010000000 */
-				| (code >>> 18 & 0x7 /* 0b00000111 */) << 24
-				| (code >>> 12 & 0x3F /* 0b00111111 */) << 16
-				| (code >>> 6 & 0x3F /* 0b00111111 */) << 8
-				| code & 0x3F /* 0b00111111 */)
-			, 4
-			);
-	}
-	return offset;
-});
-
-
-// DECODER
-
-var _Bytes_decode = F2(function(decoder, bytes)
-{
-	try {
-		return $selm$core$Maybe$Just(A2(decoder, bytes, 0).b);
-	} catch(e) {
-		return $selm$core$Maybe$Nothing;
-	}
-});
-
-var _Bytes_read_i8  = F2(function(      bytes, offset) { return _Utils_Tuple2(offset + 1, bytes.getInt8(offset)); });
-var _Bytes_read_i16 = F3(function(isLE, bytes, offset) { return _Utils_Tuple2(offset + 2, bytes.getInt16(offset, isLE)); });
-var _Bytes_read_i32 = F3(function(isLE, bytes, offset) { return _Utils_Tuple2(offset + 4, bytes.getInt32(offset, isLE)); });
-var _Bytes_read_u8  = F2(function(      bytes, offset) { return _Utils_Tuple2(offset + 1, bytes.getUint8(offset)); });
-var _Bytes_read_u16 = F3(function(isLE, bytes, offset) { return _Utils_Tuple2(offset + 2, bytes.getUint16(offset, isLE)); });
-var _Bytes_read_u32 = F3(function(isLE, bytes, offset) { return _Utils_Tuple2(offset + 4, bytes.getUint32(offset, isLE)); });
-var _Bytes_read_f32 = F3(function(isLE, bytes, offset) { return _Utils_Tuple2(offset + 4, bytes.getFloat32(offset, isLE)); });
-var _Bytes_read_f64 = F3(function(isLE, bytes, offset) { return _Utils_Tuple2(offset + 8, bytes.getFloat64(offset, isLE)); });
-
-var _Bytes_read_bytes = F3(function(len, bytes, offset)
-{
-	return _Utils_Tuple2(offset + len, new DataView(bytes.buffer, bytes.byteOffset + offset, len));
-});
-
-var _Bytes_read_string = F3(function(len, bytes, offset)
-{
-	var string = '';
-	var end = offset + len;
-	for (; offset < end;)
-	{
-		var byte = bytes.getUint8(offset++);
-		string +=
-			(byte < 128)
-				? String.fromCharCode(byte)
-				:
-			((byte & 0xE0 /* 0b11100000 */) === 0xC0 /* 0b11000000 */)
-				? String.fromCharCode((byte & 0x1F /* 0b00011111 */) << 6 | bytes.getUint8(offset++) & 0x3F /* 0b00111111 */)
-				:
-			((byte & 0xF0 /* 0b11110000 */) === 0xE0 /* 0b11100000 */)
-				? String.fromCharCode(
-					(byte & 0xF /* 0b00001111 */) << 12
-					| (bytes.getUint8(offset++) & 0x3F /* 0b00111111 */) << 6
-					| bytes.getUint8(offset++) & 0x3F /* 0b00111111 */
-				)
-				:
-				(byte =
-					((byte & 0x7 /* 0b00000111 */) << 18
-						| (bytes.getUint8(offset++) & 0x3F /* 0b00111111 */) << 12
-						| (bytes.getUint8(offset++) & 0x3F /* 0b00111111 */) << 6
-						| bytes.getUint8(offset++) & 0x3F /* 0b00111111 */
-					) - 0x10000
-				, String.fromCharCode(Math.floor(byte / 0x400) + 0xD800, byte % 0x400 + 0xDC00)
-				);
-	}
-	return _Utils_Tuple2(offset, string);
-});
-
-var _Bytes_decodeFailure = F2(function() { throw 0; });
-
-
-// BINARY PATTERNS
-//
-// Offsets are in bits so segments like `flag:1` can sit mid-byte. Bits are
-// read most-significant first, matching Erlang bitstring semantics.
-
-var _Bytes_matchMaxBits = 53;
-
-function _Bytes_matchIsLE(endian)
-{
-	return endian === 1 || (endian === 2 && new Uint8Array(new Uint32Array([1]).buffer)[0] === 1);
-}
-
-function _Bytes_matchFits(bytes, offset, bits)
-{
-	return offset >= 0 && bits >= 0 && offset + bits <= bytes.byteLength * 8;
-}
-
-function _Bytes_matchBits(bytes, offset, bits)
-{
-	var value = 0;
-	while (bits > 0)
-	{
-		var inByte = offset % 8;
-		var available = 8 - inByte;
-		var take = available < bits ? available : bits;
-		var chunk = (bytes.getUint8((offset - inByte) / 8) >>> (available - take)) & ((1 << take) - 1);
-		value = value * (1 << take) + chunk;
-		offset += take;
-		bits -= take;
-	}
-	return value;
-}
-
-function _Bytes_matchUnsigned(bits, endian, offset, bytes)
-{
-	if (bits > _Bytes_matchMaxBits || !_Bytes_matchFits(bytes, offset, bits))
-	{
-		return null;
-	}
-	var isLE = _Bytes_matchIsLE(endian);
-	if (isLE && bits % 8 !== 0)
-	{
-		return null;
-	}
-	if (offset % 8 === 0)
-	{
-		var at = offset / 8;
-		switch (bits)
-		{
-			case 8: return bytes.getUint8(at);
-			case 16: return bytes.getUint16(at, isLE);
-			case 32: return bytes.getUint32(at, isLE);
-		}
-	}
-	if (!isLE)
-	{
-		return _Bytes_matchBits(bytes, offset, bits);
-	}
-	for (var value = 0, scale = 1, i = 0; i < bits / 8; i++, scale *= 256)
-	{
-		value += _Bytes_matchBits(bytes, offset + i * 8, 8) * scale;
-	}
-	return value;
-}
-
-var _Bytes_matchUint = F4(function(bits, endian, offset, bytes)
-{
-	var value = _Bytes_matchUnsigned(bits, endian, offset, bytes);
-	return value === null
-		? $selm$core$Maybe$Nothing
-		: $selm$core$Maybe$Just(_Utils_Tuple2(value, offset + bits));
-});
-
-var _Bytes_matchSint = F4(function(bits, endian, offset, bytes)
-{
-	var value = _Bytes_matchUnsigned(bits, endian, offset, bytes);
-	if (value === null)
-	{
-		return $selm$core$Maybe$Nothing;
-	}
-	var range = Math.pow(2, bits);
-	return $selm$core$Maybe$Just(_Utils_Tuple2(bits > 0 && value >= range / 2 ? value - range : value, offset + bits));
-});
-
-function _Bytes_matchCopy(bytes, offset, len)
-{
-	if (offset % 8 === 0)
-	{
-		return new DataView(bytes.buffer, bytes.byteOffset + offset / 8, len);
-	}
-	var copy = new DataView(new ArrayBuffer(len));
-	for (var i = 0; i < len; i++)
-	{
-		copy.setUint8(i, _Bytes_matchBits(bytes, offset + i * 8, 8));
-	}
-	return copy;
-}
-
-var _Bytes_matchFloat = F4(function(bits, endian, offset, bytes)
-{
-	if ((bits !== 32 && bits !== 64) || !_Bytes_matchFits(bytes, offset, bits))
-	{
-		return $selm$core$Maybe$Nothing;
-	}
-	var view = _Bytes_matchCopy(bytes, offset, bits / 8);
-	var isLE = _Bytes_matchIsLE(endian);
-	var value = bits === 32 ? view.getFloat32(0, isLE) : view.getFloat64(0, isLE);
-	return isFinite(value)
-		? $selm$core$Maybe$Just(_Utils_Tuple2(value, offset + bits))
-		: $selm$core$Maybe$Nothing;
-});
-
-var _Bytes_matchSlice = F3(function(len, offset, bytes)
-{
-	return _Bytes_matchFits(bytes, offset, len * 8)
-		? $selm$core$Maybe$Just(_Utils_Tuple2(_Bytes_matchCopy(bytes, offset, len), offset + len * 8))
-		: $selm$core$Maybe$Nothing;
-});
-
-var _Bytes_matchRest = F2(function(offset, bytes)
-{
-	return offset % 8 === 0 && _Bytes_matchFits(bytes, offset, 0)
-		? $selm$core$Maybe$Just(_Bytes_matchCopy(bytes, offset, bytes.byteLength - offset / 8))
-		: $selm$core$Maybe$Nothing;
-});
-
-var _Bytes_matchLiteral = F3(function(string, offset, bytes)
-{
-	var expected = new DataView(new ArrayBuffer(_Bytes_getStringWidth(string)));
-	A3(_Bytes_write_string, expected, 0, string);
-	var len = expected.byteLength;
-	if (!_Bytes_matchFits(bytes, offset, len * 8))
-	{
-		return $selm$core$Maybe$Nothing;
-	}
-	for (var i = 0; i < len; i++)
-	{
-		if (_Bytes_matchBits(bytes, offset + i * 8, 8) !== expected.getUint8(i))
-		{
-			return $selm$core$Maybe$Nothing;
-		}
-	}
-	return $selm$core$Maybe$Just(offset + len * 8);
-});
-
-var _Bytes_matchAtEnd = F2(function(offset, bytes)
-{
-	return offset === bytes.byteLength * 8;
-});
-
-
-
 
 // HELPERS
 
@@ -7707,6 +7112,601 @@ function _VirtualDom_toDocument(vNode)
 {
 	return '<!DOCTYPE html>' + _VirtualDom_ssrRender(_VirtualDom_ssrEnsureDocument(vNode));
 }
+
+
+
+function _Hash_bytesToU8(bytes)
+{
+	return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+}
+
+
+function _Hash_u8ToBytes(u8)
+{
+	var copy = new Uint8Array(u8.byteLength);
+	copy.set(u8);
+	return new DataView(copy.buffer);
+}
+
+
+function _Hash_nodeCrypto()
+{
+	try
+	{
+		if (typeof require === 'function')
+		{
+			return require('node:crypto');
+		}
+	}
+	catch (_err)
+	{
+	}
+	return null;
+}
+
+
+function _Hash_sha256Node(u8)
+{
+	var crypto = _Hash_nodeCrypto();
+	if (!crypto)
+	{
+		return null;
+	}
+	return new Uint8Array(crypto.createHash('sha256').update(u8).digest());
+}
+
+
+function _Hash_hmacSha256Node(key, message)
+{
+	var crypto = _Hash_nodeCrypto();
+	if (!crypto)
+	{
+		return null;
+	}
+	return new Uint8Array(
+		crypto.createHmac('sha256', key).update(message).digest()
+	);
+}
+
+
+// Pure SHA-256 (FIPS 180-4) for Workers without nodejs_compat.
+
+var _Hash_K = new Uint32Array([
+	0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+	0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+	0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+	0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+	0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+	0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+	0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+	0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+]);
+
+
+function _Hash_rotr(x, n)
+{
+	return (x >>> n) | (x << (32 - n));
+}
+
+
+function _Hash_sha256Pure(u8)
+{
+	var bitLenHi = Math.floor(u8.byteLength / 0x20000000);
+	var bitLenLo = (u8.byteLength << 3) >>> 0;
+	var withPad = u8.byteLength + 1;
+	var padLen = (withPad % 64 <= 56) ? (56 - (withPad % 64)) : (120 - (withPad % 64));
+	var total = withPad + padLen + 8;
+	var buf = new Uint8Array(total);
+	buf.set(u8);
+	buf[u8.byteLength] = 0x80;
+	var view = new DataView(buf.buffer);
+	view.setUint32(total - 8, bitLenHi, false);
+	view.setUint32(total - 4, bitLenLo, false);
+
+	var h0 = 0x6a09e667;
+	var h1 = 0xbb67ae85;
+	var h2 = 0x3c6ef372;
+	var h3 = 0xa54ff53a;
+	var h4 = 0x510e527f;
+	var h5 = 0x9b05688c;
+	var h6 = 0x1f83d9ab;
+	var h7 = 0x5be0cd19;
+	var w = new Uint32Array(64);
+
+	for (var offset = 0; offset < total; offset += 64)
+	{
+		for (var i = 0; i < 16; i++)
+		{
+			w[i] = view.getUint32(offset + i * 4, false);
+		}
+		for (var j = 16; j < 64; j++)
+		{
+			var s0 = _Hash_rotr(w[j - 15], 7) ^ _Hash_rotr(w[j - 15], 18) ^ (w[j - 15] >>> 3);
+			var s1 = _Hash_rotr(w[j - 2], 17) ^ _Hash_rotr(w[j - 2], 19) ^ (w[j - 2] >>> 10);
+			w[j] = (w[j - 16] + s0 + w[j - 7] + s1) >>> 0;
+		}
+
+		var a = h0;
+		var b = h1;
+		var c = h2;
+		var d = h3;
+		var e = h4;
+		var f = h5;
+		var g = h6;
+		var h = h7;
+
+		for (var t = 0; t < 64; t++)
+		{
+			var S1 = _Hash_rotr(e, 6) ^ _Hash_rotr(e, 11) ^ _Hash_rotr(e, 25);
+			var ch = (e & f) ^ (~e & g);
+			var temp1 = (h + S1 + ch + _Hash_K[t] + w[t]) >>> 0;
+			var S0 = _Hash_rotr(a, 2) ^ _Hash_rotr(a, 13) ^ _Hash_rotr(a, 22);
+			var maj = (a & b) ^ (a & c) ^ (b & c);
+			var temp2 = (S0 + maj) >>> 0;
+
+			h = g;
+			g = f;
+			f = e;
+			e = (d + temp1) >>> 0;
+			d = c;
+			c = b;
+			b = a;
+			a = (temp1 + temp2) >>> 0;
+		}
+
+		h0 = (h0 + a) >>> 0;
+		h1 = (h1 + b) >>> 0;
+		h2 = (h2 + c) >>> 0;
+		h3 = (h3 + d) >>> 0;
+		h4 = (h4 + e) >>> 0;
+		h5 = (h5 + f) >>> 0;
+		h6 = (h6 + g) >>> 0;
+		h7 = (h7 + h) >>> 0;
+	}
+
+	var out = new Uint8Array(32);
+	var outView = new DataView(out.buffer);
+	outView.setUint32(0, h0, false);
+	outView.setUint32(4, h1, false);
+	outView.setUint32(8, h2, false);
+	outView.setUint32(12, h3, false);
+	outView.setUint32(16, h4, false);
+	outView.setUint32(20, h5, false);
+	outView.setUint32(24, h6, false);
+	outView.setUint32(28, h7, false);
+	return out;
+}
+
+
+function _Hash_sha256Bytes(u8)
+{
+	return _Hash_sha256Node(u8) || _Hash_sha256Pure(u8);
+}
+
+
+function _Hash_hmacSha256Pure(keyU8, messageU8)
+{
+	var block = 64;
+	var key = keyU8;
+	if (key.byteLength > block)
+	{
+		key = _Hash_sha256Pure(key);
+	}
+	var keyPad = new Uint8Array(block);
+	keyPad.set(key);
+
+	var ipad = new Uint8Array(block);
+	var opad = new Uint8Array(block);
+	for (var i = 0; i < block; i++)
+	{
+		ipad[i] = keyPad[i] ^ 0x36;
+		opad[i] = keyPad[i] ^ 0x5c;
+	}
+
+	var inner = new Uint8Array(block + messageU8.byteLength);
+	inner.set(ipad);
+	inner.set(messageU8, block);
+	var innerHash = _Hash_sha256Pure(inner);
+
+	var outer = new Uint8Array(block + 32);
+	outer.set(opad);
+	outer.set(innerHash, block);
+	return _Hash_sha256Pure(outer);
+}
+
+
+function _Hash_sha256(bytes)
+{
+	return _Hash_u8ToBytes(_Hash_sha256Bytes(_Hash_bytesToU8(bytes)));
+}
+
+
+var _Hash_hmacSha256 = F2(function (key, message)
+{
+	var keyU8 = _Hash_bytesToU8(key);
+	var messageU8 = _Hash_bytesToU8(message);
+	var digest = _Hash_hmacSha256Node(keyU8, messageU8) || _Hash_hmacSha256Pure(keyU8, messageU8);
+	return _Hash_u8ToBytes(digest);
+});
+
+
+var _Hash_equal = F2(function (left, right)
+{
+	var a = _Hash_bytesToU8(left);
+	var b = _Hash_bytesToU8(right);
+	if (a.byteLength !== b.byteLength)
+	{
+		return false;
+	}
+	var diff = 0;
+	for (var i = 0; i < a.byteLength; i++)
+	{
+		diff |= a[i] ^ b[i];
+	}
+	return diff === 0;
+});
+
+
+function _Hash_toHex(bytes)
+{
+	var u8 = _Hash_bytesToU8(bytes);
+	var hex = '';
+	for (var i = 0; i < u8.byteLength; i++)
+	{
+		var byte = u8[i];
+		hex += (byte < 16 ? '0' : '') + byte.toString(16);
+	}
+	return hex;
+}
+
+
+function _Hash_fromHex(string)
+{
+	var raw = String(string);
+	if (raw.length % 2 !== 0)
+	{
+		return $selm$core$Maybe$Nothing;
+	}
+	if (!/^[0-9a-fA-F]*$/.test(raw))
+	{
+		return $selm$core$Maybe$Nothing;
+	}
+	var out = new Uint8Array(raw.length / 2);
+	for (var i = 0; i < out.byteLength; i++)
+	{
+		out[i] = parseInt(raw.substr(i * 2, 2), 16);
+	}
+	return $selm$core$Maybe$Just(_Hash_u8ToBytes(out));
+}
+
+
+// BYTES
+
+function _Bytes_width(bytes)
+{
+	return bytes.byteLength;
+}
+
+var _Bytes_getHostEndianness = F2(function(le, be)
+{
+	return _Scheduler_binding(function(callback)
+	{
+		callback(_Scheduler_succeed(new Uint8Array(new Uint32Array([1]))[0] === 1 ? le : be));
+	});
+});
+
+
+// ENCODERS
+
+function _Bytes_encode(encoder)
+{
+	var mutableBytes = new DataView(new ArrayBuffer($selm$bytes$Bytes$Encode$getWidth(encoder)));
+	$selm$bytes$Bytes$Encode$write(encoder)(mutableBytes)(0);
+	return mutableBytes;
+}
+
+
+// SIGNED INTEGERS
+
+var _Bytes_write_i8  = F3(function(mb, i, n) { mb.setInt8(i, n); return i + 1; });
+var _Bytes_write_i16 = F4(function(mb, i, n, isLE) { mb.setInt16(i, n, isLE); return i + 2; });
+var _Bytes_write_i32 = F4(function(mb, i, n, isLE) { mb.setInt32(i, n, isLE); return i + 4; });
+
+
+// UNSIGNED INTEGERS
+
+var _Bytes_write_u8  = F3(function(mb, i, n) { mb.setUint8(i, n); return i + 1 ;});
+var _Bytes_write_u16 = F4(function(mb, i, n, isLE) { mb.setUint16(i, n, isLE); return i + 2; });
+var _Bytes_write_u32 = F4(function(mb, i, n, isLE) { mb.setUint32(i, n, isLE); return i + 4; });
+
+
+// FLOATS
+
+var _Bytes_write_f32 = F4(function(mb, i, n, isLE) { mb.setFloat32(i, n, isLE); return i + 4; });
+var _Bytes_write_f64 = F4(function(mb, i, n, isLE) { mb.setFloat64(i, n, isLE); return i + 8; });
+
+
+// BYTES
+
+var _Bytes_write_bytes = F3(function(mb, offset, bytes)
+{
+	for (var i = 0, len = bytes.byteLength, limit = len - 4; i <= limit; i += 4)
+	{
+		mb.setUint32(offset + i, bytes.getUint32(i));
+	}
+	for (; i < len; i++)
+	{
+		mb.setUint8(offset + i, bytes.getUint8(i));
+	}
+	return offset + len;
+});
+
+
+// STRINGS
+
+function _Bytes_getStringWidth(string)
+{
+	for (var width = 0, i = 0; i < string.length; i++)
+	{
+		var code = string.charCodeAt(i);
+		width +=
+			(code < 0x80) ? 1 :
+			(code < 0x800) ? 2 :
+			(code < 0xD800 || 0xDBFF < code) ? 3 : (i++, 4);
+	}
+	return width;
+}
+
+var _Bytes_write_string = F3(function(mb, offset, string)
+{
+	for (var i = 0; i < string.length; i++)
+	{
+		var code = string.charCodeAt(i);
+		offset +=
+			(code < 0x80)
+				? (mb.setUint8(offset, code)
+				, 1
+				)
+				:
+			(code < 0x800)
+				? (mb.setUint16(offset, 0xC080 /* 0b1100000010000000 */
+					| (code >>> 6 & 0x1F /* 0b00011111 */) << 8
+					| code & 0x3F /* 0b00111111 */)
+				, 2
+				)
+				:
+			(code < 0xD800 || 0xDBFF < code)
+				? (mb.setUint16(offset, 0xE080 /* 0b1110000010000000 */
+					| (code >>> 12 & 0xF /* 0b00001111 */) << 8
+					| code >>> 6 & 0x3F /* 0b00111111 */)
+				, mb.setUint8(offset + 2, 0x80 /* 0b10000000 */
+					| code & 0x3F /* 0b00111111 */)
+				, 3
+				)
+				:
+			(code = (code - 0xD800) * 0x400 + string.charCodeAt(++i) - 0xDC00 + 0x10000
+			, mb.setUint32(offset, 0xF0808080 /* 0b11110000100000001000000010000000 */
+				| (code >>> 18 & 0x7 /* 0b00000111 */) << 24
+				| (code >>> 12 & 0x3F /* 0b00111111 */) << 16
+				| (code >>> 6 & 0x3F /* 0b00111111 */) << 8
+				| code & 0x3F /* 0b00111111 */)
+			, 4
+			);
+	}
+	return offset;
+});
+
+
+// DECODER
+
+var _Bytes_decode = F2(function(decoder, bytes)
+{
+	try {
+		return $selm$core$Maybe$Just(A2(decoder, bytes, 0).b);
+	} catch(e) {
+		return $selm$core$Maybe$Nothing;
+	}
+});
+
+var _Bytes_read_i8  = F2(function(      bytes, offset) { return _Utils_Tuple2(offset + 1, bytes.getInt8(offset)); });
+var _Bytes_read_i16 = F3(function(isLE, bytes, offset) { return _Utils_Tuple2(offset + 2, bytes.getInt16(offset, isLE)); });
+var _Bytes_read_i32 = F3(function(isLE, bytes, offset) { return _Utils_Tuple2(offset + 4, bytes.getInt32(offset, isLE)); });
+var _Bytes_read_u8  = F2(function(      bytes, offset) { return _Utils_Tuple2(offset + 1, bytes.getUint8(offset)); });
+var _Bytes_read_u16 = F3(function(isLE, bytes, offset) { return _Utils_Tuple2(offset + 2, bytes.getUint16(offset, isLE)); });
+var _Bytes_read_u32 = F3(function(isLE, bytes, offset) { return _Utils_Tuple2(offset + 4, bytes.getUint32(offset, isLE)); });
+var _Bytes_read_f32 = F3(function(isLE, bytes, offset) { return _Utils_Tuple2(offset + 4, bytes.getFloat32(offset, isLE)); });
+var _Bytes_read_f64 = F3(function(isLE, bytes, offset) { return _Utils_Tuple2(offset + 8, bytes.getFloat64(offset, isLE)); });
+
+var _Bytes_read_bytes = F3(function(len, bytes, offset)
+{
+	return _Utils_Tuple2(offset + len, new DataView(bytes.buffer, bytes.byteOffset + offset, len));
+});
+
+var _Bytes_read_string = F3(function(len, bytes, offset)
+{
+	var string = '';
+	var end = offset + len;
+	for (; offset < end;)
+	{
+		var byte = bytes.getUint8(offset++);
+		string +=
+			(byte < 128)
+				? String.fromCharCode(byte)
+				:
+			((byte & 0xE0 /* 0b11100000 */) === 0xC0 /* 0b11000000 */)
+				? String.fromCharCode((byte & 0x1F /* 0b00011111 */) << 6 | bytes.getUint8(offset++) & 0x3F /* 0b00111111 */)
+				:
+			((byte & 0xF0 /* 0b11110000 */) === 0xE0 /* 0b11100000 */)
+				? String.fromCharCode(
+					(byte & 0xF /* 0b00001111 */) << 12
+					| (bytes.getUint8(offset++) & 0x3F /* 0b00111111 */) << 6
+					| bytes.getUint8(offset++) & 0x3F /* 0b00111111 */
+				)
+				:
+				(byte =
+					((byte & 0x7 /* 0b00000111 */) << 18
+						| (bytes.getUint8(offset++) & 0x3F /* 0b00111111 */) << 12
+						| (bytes.getUint8(offset++) & 0x3F /* 0b00111111 */) << 6
+						| bytes.getUint8(offset++) & 0x3F /* 0b00111111 */
+					) - 0x10000
+				, String.fromCharCode(Math.floor(byte / 0x400) + 0xD800, byte % 0x400 + 0xDC00)
+				);
+	}
+	return _Utils_Tuple2(offset, string);
+});
+
+var _Bytes_decodeFailure = F2(function() { throw 0; });
+
+
+// BINARY PATTERNS
+//
+// Offsets are in bits so segments like `flag:1` can sit mid-byte. Bits are
+// read most-significant first, matching Erlang bitstring semantics.
+
+var _Bytes_matchMaxBits = 53;
+
+function _Bytes_matchIsLE(endian)
+{
+	return endian === 1 || (endian === 2 && new Uint8Array(new Uint32Array([1]).buffer)[0] === 1);
+}
+
+function _Bytes_matchFits(bytes, offset, bits)
+{
+	return offset >= 0 && bits >= 0 && offset + bits <= bytes.byteLength * 8;
+}
+
+function _Bytes_matchBits(bytes, offset, bits)
+{
+	var value = 0;
+	while (bits > 0)
+	{
+		var inByte = offset % 8;
+		var available = 8 - inByte;
+		var take = available < bits ? available : bits;
+		var chunk = (bytes.getUint8((offset - inByte) / 8) >>> (available - take)) & ((1 << take) - 1);
+		value = value * (1 << take) + chunk;
+		offset += take;
+		bits -= take;
+	}
+	return value;
+}
+
+function _Bytes_matchUnsigned(bits, endian, offset, bytes)
+{
+	if (bits > _Bytes_matchMaxBits || !_Bytes_matchFits(bytes, offset, bits))
+	{
+		return null;
+	}
+	var isLE = _Bytes_matchIsLE(endian);
+	if (isLE && bits % 8 !== 0)
+	{
+		return null;
+	}
+	if (offset % 8 === 0)
+	{
+		var at = offset / 8;
+		switch (bits)
+		{
+			case 8: return bytes.getUint8(at);
+			case 16: return bytes.getUint16(at, isLE);
+			case 32: return bytes.getUint32(at, isLE);
+		}
+	}
+	if (!isLE)
+	{
+		return _Bytes_matchBits(bytes, offset, bits);
+	}
+	for (var value = 0, scale = 1, i = 0; i < bits / 8; i++, scale *= 256)
+	{
+		value += _Bytes_matchBits(bytes, offset + i * 8, 8) * scale;
+	}
+	return value;
+}
+
+var _Bytes_matchUint = F4(function(bits, endian, offset, bytes)
+{
+	var value = _Bytes_matchUnsigned(bits, endian, offset, bytes);
+	return value === null
+		? $selm$core$Maybe$Nothing
+		: $selm$core$Maybe$Just(_Utils_Tuple2(value, offset + bits));
+});
+
+var _Bytes_matchSint = F4(function(bits, endian, offset, bytes)
+{
+	var value = _Bytes_matchUnsigned(bits, endian, offset, bytes);
+	if (value === null)
+	{
+		return $selm$core$Maybe$Nothing;
+	}
+	var range = Math.pow(2, bits);
+	return $selm$core$Maybe$Just(_Utils_Tuple2(bits > 0 && value >= range / 2 ? value - range : value, offset + bits));
+});
+
+function _Bytes_matchCopy(bytes, offset, len)
+{
+	if (offset % 8 === 0)
+	{
+		return new DataView(bytes.buffer, bytes.byteOffset + offset / 8, len);
+	}
+	var copy = new DataView(new ArrayBuffer(len));
+	for (var i = 0; i < len; i++)
+	{
+		copy.setUint8(i, _Bytes_matchBits(bytes, offset + i * 8, 8));
+	}
+	return copy;
+}
+
+var _Bytes_matchFloat = F4(function(bits, endian, offset, bytes)
+{
+	if ((bits !== 32 && bits !== 64) || !_Bytes_matchFits(bytes, offset, bits))
+	{
+		return $selm$core$Maybe$Nothing;
+	}
+	var view = _Bytes_matchCopy(bytes, offset, bits / 8);
+	var isLE = _Bytes_matchIsLE(endian);
+	var value = bits === 32 ? view.getFloat32(0, isLE) : view.getFloat64(0, isLE);
+	return isFinite(value)
+		? $selm$core$Maybe$Just(_Utils_Tuple2(value, offset + bits))
+		: $selm$core$Maybe$Nothing;
+});
+
+var _Bytes_matchSlice = F3(function(len, offset, bytes)
+{
+	return _Bytes_matchFits(bytes, offset, len * 8)
+		? $selm$core$Maybe$Just(_Utils_Tuple2(_Bytes_matchCopy(bytes, offset, len), offset + len * 8))
+		: $selm$core$Maybe$Nothing;
+});
+
+var _Bytes_matchRest = F2(function(offset, bytes)
+{
+	return offset % 8 === 0 && _Bytes_matchFits(bytes, offset, 0)
+		? $selm$core$Maybe$Just(_Bytes_matchCopy(bytes, offset, bytes.byteLength - offset / 8))
+		: $selm$core$Maybe$Nothing;
+});
+
+var _Bytes_matchLiteral = F3(function(string, offset, bytes)
+{
+	var expected = new DataView(new ArrayBuffer(_Bytes_getStringWidth(string)));
+	A3(_Bytes_write_string, expected, 0, string);
+	var len = expected.byteLength;
+	if (!_Bytes_matchFits(bytes, offset, len * 8))
+	{
+		return $selm$core$Maybe$Nothing;
+	}
+	for (var i = 0; i < len; i++)
+	{
+		if (_Bytes_matchBits(bytes, offset + i * 8, 8) !== expected.getUint8(i))
+		{
+			return $selm$core$Maybe$Nothing;
+		}
+	}
+	return $selm$core$Maybe$Just(offset + len * 8);
+});
+
+var _Bytes_matchAtEnd = F2(function(offset, bytes)
+{
+	return offset === bytes.byteLength * 8;
+});
 var $selm$core$List$cons = _List_cons;
 var $selm$core$Dict$foldr = F3(
 	function (func, acc, t) {
@@ -8215,9 +8215,26 @@ var $author$project$Generated$Articles$all = _List_fromArray(
 		{id: '2022-01-18-remixrun-cloudflare-workers-supabase-tailwind', body: '## Setup\u000A\u000A_Miniflare will only work with node >=16.7 so make sure you have a compatible node version installed before this_\u000A\u000AStart up the create-remix cli\u000A\u000A```\u000Anpx create-remix@latest\u000A```\u000A\u000ASelect Cloudflare Workers\u000A\u000A![remix cli selecting cloudflare workers](/img/articles/2022-01-18-remixrun-cloudflare-workers-supabase-tailwind/remix-setup.png)\u000A\u000AYou can use typescript or javascript. For this I\u0027m using typescript.\u000A\u000AAdd concurrently to build the css, worker, and remix dev at the same time. Also at dotenv for environment variable injection locally (don\u0027t commit your .env). You also need to add the serve package because it doesn\u0027t get added by the create script for some reason.\u000A\u000A```\u000Anpm install --save-dev concurrently dotenv @remix-run/serve\u000A```\u000A\u000AUpdate the dev script to concurrently build and run the worker locally\u000A\u000A```\u000A\u0022dev\u0022: \u0022concurrently \u005C\u0022node -r dotenv/config node_modules/.bin/remix dev\u005C\u0022 \u005C\u0022npm run start\u005C\u0022\u0022,\u000A```\u000A\u000ANow if you run `yarn dev` or `npm run dev` it should start your app on localhost:8787\u000A\u000A![local remix starter page](/img/articles/2022-01-18-remixrun-cloudflare-workers-supabase-tailwind/remix-starter.png)\u000A\u000A## Tailwind\u000A\u000AInstall dependencies\u000A\u000A```\u000Anpm install --save @headlessui/react @heroicons/react @tailwindcss/forms tailwindcss\u000A```\u000A\u000AAdd a build command for the css to package.json \u0022scripts\u0022\u000A\u000A```\u000A\u0022dev:css\u0022: \u0022tailwindcss -i ./styles/tailwind.css -o ./app/tailwind.css --watch\u0022,\u000A```\u000A\u000AUpdate the \u0022dev\u0022 script in package.json to concurrently build the css, remix, and worker\u000A\u000A```\u000A\u0022dev\u0022: \u0022concurrently \u005C\u0022npm run dev:css\u005C\u0022 \u005C\u0022node -r dotenv/config node_modules/.bin/remix dev\u005C\u0022 \u005C\u0022npm run start\u005C\u0022\u0022,\u000A```\u000A\u000AAdd tailwind.config.js to the root of your app\u000A\u000A```javascript\u000Amodule.exports = {\u000A  content: [\u0027./app/**/*.{ts,tsx}\u0027],\u000A  theme: {\u000A    extend: {},\u000A  },\u000A  plugins: [require(\u0027@tailwindcss/forms\u0027)],\u000A}\u000A```\u000A\u000ACreate a styles directory with the base tailwind css in it so the dev:css command will process it\u000A\u000A```css\u000A/* styles/tailwind.css */\u000A@tailwind base;\u000A@tailwind components;\u000A@tailwind utilities;\u000A```\u000A\u000ANow in the app/root.tsx we need to import and use the styles\u000A\u000A```typescript\u000Aimport styles from \u0027./tailwind.css\u0027\u000A\u000Aexport function links() {\u000A  return [\u000A    // This is optional but is how to add a google font\u000A    {\u000A      rel: \u0027stylesheet\u0027,\u000A      href: \u0027https://fonts.googleapis.com/css?family=Open+Sans\u0027,\u000A    },\u000A    { rel: \u0027stylesheet\u0027, href: styles },\u000A  ]\u000A}\u000A```\u000A\u000AIn the root.tsx if we wrap the `<Outlet />` in some tailwind styles it should display properly\u000A\u000A```\u000A<div className=\u0022relative bg-white overflow-hidden\u0022>\u000A  <div className=\u0022mt-4\u0022>\u000A    <Outlet />\u000A   </div>\u000A</div>\u000A```\u000A\u000A![remix home after adding tailwind](/img/articles/2022-01-18-remixrun-cloudflare-workers-supabase-tailwind/remix-starter-tailwind.png)\u000A\u000A## Supabase\u000A\u000AI won\u0027t go into much of the details on this but the below setup should get your cloudflare worker running with supabase. The main issues I ran into are that cloudflare workers don\u0027t have XMLHTTPRequest defined so you have to bind a fetch variable. Also the environment variables are globals not the usual `process.env.<VAR_NAME>`.\u000A\u000AStep one is to install supabase\u000A\u000A```\u000Anpm install --save @supabase/supabase-js\u000A```\u000A\u000AThen add your supabase url and anon key to cloudflare secrets with wrangler. You can add them to your .env locally and they will get injected the same way.\u000A\u000A```\u000Awrangler secret put SUPABASE_URL\u000A...enter the url\u000A\u000Awrangler secret put SUPABASE_ANON_KEY\u000A...enter the key\u000A```\u000A\u000ANow we need to create a client that will use the right environment variables and fetch to work.\u000A\u000A```typescript\u000A// app/db.ts\u000Aimport { createClient } from \u0027@supabase/supabase-js\u0027\u000A\u000Aexport const supabase = () => {\u000A  // Globals are from cloudflare secrets\u000A  return createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {\u000A    fetch: fetch.bind(globalThis),\u000A  })\u000A}\u000A```\u000A\u000ATo fix the typescript errors on the SUPABASE_URL and SUPABASE_ANON_KEY environment variables you\u0027ll need to make a bindings.d.ts as mentioned here: https://github.com/cloudflare/workers-types#using-bindings\u000A\u000A```typescript\u000Aexport {}\u000A\u000Adeclare global {\u000A  const SUPABASE_ANON_KEY: string\u000A  const SUPABASE_URL: string\u000A}\u000A```\u000A\u000AWith that in place you can use it in your type files i.e.\u000A\u000A```typescript\u000A// app/series.ts\u000Aimport { Season } from \u0027./season\u0027\u000Aimport { supabase } from \u0027./db\u0027\u000A\u000Aexport type Series = {\u000A  index: number\u000A  title: string\u000A  seasons: Season[]\u000A}\u000A\u000Aexport async function listSeries(): Promise<Series[]> {\u000A  const { data } = await supabase().from(\u0027series\u0027).select(`\u000A  index,\u000A  title,\u000A  seasons (\u000A    index\u000A  )\u000A`)\u000A\u000A  return data as Series[]\u000A}\u000A```\u000A\u000AAnd in your loader\u000A\u000A```typescript\u000Aexport const loader: LoaderFunction = async ({ params }) => {\u000A  const series = await listSeries()\u000A\u000A  return {\u000A    series,\u000A  }\u000A}\u000A```\u000A', date: '2022-01-18', title: 'remix.run + cloudflare workers + supabase + tailwind', description: 'A quick guide on how to use remix.run with cloudflare workers, supabase, and tailwindcss.'},
 		{id: '2020-10-01-building-a-terminal-internet-radio-player', body: 'One of my friends came to me with a problem, he wanted to listen to epic rock radio but all the players he used killed his computer due to CPU/RAM usage. So for whatever reason I thought it would make sense to write a terminal player for epic rock radio. This is the result.\u000A\u000A![UI of the radio player in the terminal](/img/articles/2020-10-01-building-a-terminal-internet-radio-player/epic-rock-screen.png)\u000A\u000A## Starting out\u000A\u000ATo start I needed to figure out how internet radio even works. Step 1 was inspecting the HTTP request for their web player.\u000A\u000A![Headers in the chrome devtools of a request to epic rock radio](/img/articles/2020-10-01-building-a-terminal-internet-radio-player/epic-rock-headers.png)\u000A\u000AIn the response headers I noticed something called shoutcast and on a quick google I found that shoutcast uses icecast headers for metadata about the audio tracks playing. The body of the response is the audio stream that is encoded as mp3. The headers also tell you what the bitrate and sample rate should be. There were a few icecast parsers so I just went with the simplest one `icecast-parser`. With that package you can get metadata for the station when it changes as long as you pass `notifyOnChangeOnly: true`.\u000A\u000A```javascript\u000Aimport { Parser } from \u0027icecast-parser\u0027\u000Aimport query from \u0027querystring\u0027\u000A\u000Aconst url = \u0027http://jenny.torontocast.com:8064/stream\u0027\u000Aconst radioStation = new Parser({ url, notifyOnChangeOnly: true })\u000AradioStation.on(\u0027metadata\u0027, (metadata) => {\u000A  let params = query.decode(metadata.get(\u0027StreamUrl\u0027))\u000A  console.log(params)\u000A})\u000A```\u000A\u000A## Playing the audio\u000A\u000Aicecast-parser also returns the stream but I had an awful time getting that to play properly so I used http instead. Now I couldn\u0027t find a good node library to play raw mp3 streams but I did manage to find one for wav (in the `speaker` package). The problem with that is that you can\u0027t just pipe an mp3 into wav because it\u0027s encoded as MP3! So I had to find or write something that would do this for me. Luckily the node lame package does this but it doesn\u0027t work with newer node versions so I had to use a fork with `@suldashi/lame`. Using the bitrate and samplerate from the headers you can initialize you speaker pipeline and then build a pipeline of http -> mp3 to wav decoder -> speaker which will play the audio for you.\u000A\u000A```javascript\u000Aimport http from \u0027http\u0027\u000Aimport Speaker from \u0027speaker\u0027\u000Aimport lame from \u0027@suldashi/lame\u0027\u000Aimport wav from \u0027wav\u0027\u000A\u000Aconst speaker = new Speaker({\u000A  channels: 2,\u000A  bitDepth: 16,\u000A  sampleRate: 44100,\u000A})\u000A\u000Aconst decoder = new lame.Decoder()\u000Adecoder.on(\u0027format\u0027, (format) => {\u000A  const writer = new wav.Writer(format)\u000A  decoder.pipe(writer).pipe(speaker)\u000A})\u000A\u000Ahttp.get(url, (res) => {\u000A  res.pipe(decoder)\u000A})\u000A```\u000A\u000ASo at this point I had the metadata and a raw wav stream playing but there wasn\u0027t any UI around it. At twilio signal they built a CLI tool for their conference using ink ([blog article here](https://www.twilio.com/blog/building-conference-cli-in-react)) and that seemed cool so I went ahead and pulled that in.\u000A\u000A## The TUI (Terminal UI)\u000A\u000AInk uses react which is interesting for a terminal application, especially a node.js application, because normally you have a bunch of build processes setup to webpack/rollup/parcel the bundle to work properly. I went with vanilla babel because I didn\u0027t want to spend more than 45 minutes on the app. I had to write my own image component because the one that is in the inkjs docs throws an error on its latest version but the gist is below\u000A\u000A```javascript\u000Aimport React, { useState, useEffect } from \u0027react\u0027\u000Aimport { render, useInput, Box, Text, Newline } from \u0027ink\u0027\u000Aimport BigText from \u0027ink-big-text\u0027\u000Aimport Divider from \u0027ink-divider\u0027\u000Aimport Image from \u0027./image.dist\u0027\u000A\u000Aconst UI = () => {\u000A  const [meta, setMeta] = useState({})\u000A\u000A  useEffect(() => {\u000A    radioStation.on(\u0027metadata\u0027, (metadata) => {\u000A      let params = query.decode(metadata.get(\u0027StreamUrl\u0027))\u000A      setMeta(params)\u000A    })\u000A\u000A    http.get(url, (res) => {\u000A      res.pipe(decoder)\u000A    })\u000A\u000A    decoder.on(\u0027format\u0027, (format) => {\u000A      const writer = new wav.Writer(format)\u000A      decoder.pipe(writer).pipe(speaker)\u000A    })\u000A\u000A    return () => {}\u000A  }, [])\u000A\u000A  return (\u000A    <Box flexDirection=\u0022column\u0022>\u000A      <Box justifyContent=\u0022center\u0022>\u000A        <BigText text=\u0022Epic Rock Radio\u0022 />\u000A      </Box>\u000A\u000A      <Box flexDirection=\u0022row\u0022 justifyContent=\u0022center\u0022>\u000A        <Box\u000A          borderStyle=\u0022bold\u0022\u000A          width=\u002220%\u0022\u000A          justifyContent=\u0022center\u0022\u000A          alignItems=\u0022center\u0022\u000A        >\u000A          <Image width=\u002240%\u0022 src={meta.picture}></Image>\u000A        </Box>\u000A\u000A        <Box\u000A          borderStyle=\u0022bold\u0022\u000A          width=\u002280%\u0022\u000A          flexDirection=\u0022column\u0022\u000A          justifyContent=\u0022center\u0022\u000A          padding={1}\u000A        >\u000A          <Divider title=\u0022Now Playing\u0022></Divider>\u000A          <Newline></Newline>\u000A          <Text bold>{meta.title}</Text>\u000A          <Text>\u000A            {meta.artist} - {meta.album}\u000A          </Text>\u000A          <Newline></Newline>\u000A\u000A          <Divider title=\u0022Controls\u0022></Divider>\u000A          <Newline></Newline>\u000A          <Text>(q) Quit</Text>\u000A        </Box>\u000A      </Box>\u000A    </Box>\u000A  )\u000A}\u000A\u000Arender(<UI />)\u000A```\u000A\u000A```javascript\u000Aimport React, { useState, useEffect } from \u0027react\u0027\u000Aimport { Box, Text } from \u0027ink\u0027\u000Aimport terminalImage from \u0027terminal-image\u0027\u000Aimport got from \u0027got\u0027\u000A\u000Aconst Image = (props) => {\u000A  const [imageData, setImageData] = useState(\u0027\u0027)\u000A\u000A  useEffect(() => {\u000A    ;(async () => {\u000A      if (!props.src) return\u000A      const body = await got(\u000A        `http://www.kaidata.com/pictures/${props.src}`,\u000A      ).buffer()\u000A      const response = await terminalImage.buffer(body, {\u000A        preserveAspectRatio: true,\u000A        width: props.width,\u000A        height: props.width,\u000A      })\u000A      setImageData(response)\u000A    })()\u000A\u000A    return () => {}\u000A  }, [props.src])\u000A\u000A  return (\u000A    <Box>\u000A      <Text>{imageData}</Text>\u000A    </Box>\u000A  )\u000A}\u000A\u000Amodule.exports = Image\u000A```\u000A\u000AEvery time the metadata is retrieved it re-renders the terminal UI with new album info and an image. I also added some user controls which you can browse in the source codes.\u000A\u000A## Links Links Links\u000A\u000A- [ink](https://github.com/vadimdemedes/ink)\u000A- [speaker](https://www.npmjs.com/package/speaker)\u000A- [icecast-parser](https://www.npmjs.com/package/icecast-parser)\u000A- [source code](https://github.com/nathanjohnson320/epic_rock_radio)\u000A- [npm package](https://www.npmjs.com/package/epic_rock_radio)\u000A', date: '2020-10-01', title: 'Building a Terminal Internet Radio Player', description: 'Leveraging ink.js and various media libraries you can play internet radio via your terminal!'}
 	]);
-var $author$project$CommentBox$List = F2(
-	function (a, b) {
-		return {$: 'List', a: a, b: b};
+var $selm$core$List$find = F2(
+	function (predicate, list) {
+		find:
+		while (true) {
+			if (!list.b) {
+				return $selm$core$Maybe$Nothing;
+			} else {
+				var first = list.a;
+				var rest = list.b;
+				if (predicate(first)) {
+					return $selm$core$Maybe$Just(first);
+				} else {
+					var $temp$predicate = predicate,
+						$temp$list = rest;
+					predicate = $temp$predicate;
+					list = $temp$list;
+					continue find;
+				}
+			}
+		}
 	});
 var $selm$fetch$Fetch$path = _Fetch_path;
 var $selm$server$Server$path = $selm$fetch$Fetch$path;
@@ -8252,302 +8269,6 @@ var $selm$fetch$Fetch$method = function (req) {
 			return $selm$fetch$Fetch$OTHER;
 	}
 };
-var $selm$server$Server$callMap = _Server_callMap;
-var $selm$json$Json$Decode$int = _Json_decodeInt;
-var $selm$json$Json$Encode$int = _Json_wrap;
-var $selm$json$Json$Decode$string = _Json_decodeString;
-var $selm$json$Json$Encode$string = _Json_wrap;
-var $selm$server$Server$durable = _Server_durable;
-var $selm$server$Server$newName = _Server_newName;
-var $author$project$CommentBox$mailbox = $selm$server$Server$newName('comments');
-var $selm$server$Server$Continue = F2(
-	function (a, b) {
-		return {$: 'Continue', a: a, b: b};
-	});
-var $author$project$CommentBox$onAlarm = function (nextId) {
-	return A2($selm$server$Server$Continue, nextId, $selm$core$Maybe$Nothing);
-};
-var $author$project$Comments$seq = F2(
-	function (_v0, value) {
-		return value;
-	});
-var $selm$server$Database$Sql$exec = _Server_sqlExec;
-var $author$project$Comments$ddl = '\u000ACREATE TABLE IF NOT EXISTS comments (\u000A  id INTEGER NOT NULL PRIMARY KEY,\u000A  article_id VARCHAR NOT NULL,\u000A  author VARCHAR NOT NULL,\u000A  body VARCHAR NOT NULL,\u000A  client_hash VARCHAR NOT NULL,\u000A  created_at DATETIME NOT NULL DEFAULT (datetime(\u0027now\u0027))\u000A)\u000A';
-var $selm$server$Database$Sql$migrate = _Server_sqlMigrate;
-var $author$project$Comments$ensure = function (_v0) {
-	return A2($selm$server$Database$Sql$migrate, 1, $author$project$Comments$ddl);
-};
-var $author$project$Comments$add = F5(
-	function (id, articleId, author, body, clientHash) {
-		return A2(
-			$author$project$Comments$seq,
-			$author$project$Comments$ensure(_Utils_Tuple0),
-			$selm$core$Result$Ok(
-				A2(
-					$selm$server$Database$Sql$exec,
-					'INSERT INTO comments (id, article_id, author, body, client_hash) VALUES (?, ?, ?, ?, ?)',
-					_List_fromArray(
-						[
-							$selm$json$Json$Encode$int(id),
-							$selm$json$Json$Encode$string(articleId),
-							$selm$json$Json$Encode$string(author),
-							$selm$json$Json$Encode$string(body),
-							$selm$json$Json$Encode$string(clientHash)
-						]))));
-	});
-var $selm$server$Server$Crash = {$: 'Crash'};
-var $selm$server$Server$reply = F3(
-	function (model, _v0, value) {
-		return A2(
-			$selm$server$Server$Continue,
-			model,
-			$selm$core$Maybe$Just(value));
-	});
-var $selm$server$Database$Sql$query = _Server_sqlQuery;
-var $selm$json$Json$Decode$decodeValue = _Json_run;
-var $selm$json$Json$Decode$map4 = _Json_map4;
-var $selm$json$Json$Decode$field = _Json_decodeField;
-var $author$project$Comments$lineDecoder = A5(
-	$selm$json$Json$Decode$map4,
-	F4(
-		function (id, author, createdAt, body) {
-			return $selm$core$String$fromInt(id) + ('\u0009' + (author + ('\u0009' + (createdAt + ('\u0009' + body)))));
-		}),
-	A2($selm$json$Json$Decode$field, 'id', $selm$json$Json$Decode$int),
-	A2($selm$json$Json$Decode$field, 'author', $selm$json$Json$Decode$string),
-	A2($selm$json$Json$Decode$field, 'created_at', $selm$json$Json$Decode$string),
-	A2($selm$json$Json$Decode$field, 'body', $selm$json$Json$Decode$string));
-var $author$project$Comments$decodeLines = F2(
-	function (rows, acc) {
-		decodeLines:
-		while (true) {
-			if (!rows.b) {
-				return $selm$core$Result$Ok(
-					$selm$core$List$reverse(acc));
-			} else {
-				var row = rows.a;
-				var rest = rows.b;
-				var _v1 = A2($selm$json$Json$Decode$decodeValue, $author$project$Comments$lineDecoder, row);
-				if (_v1.$ === 'Ok') {
-					var line = _v1.a;
-					var $temp$rows = rest,
-						$temp$acc = A2($selm$core$List$cons, line, acc);
-					rows = $temp$rows;
-					acc = $temp$acc;
-					continue decodeLines;
-				} else {
-					var err = _v1.a;
-					return $selm$core$Result$Err(
-						$selm$json$Json$Decode$errorToString(err));
-				}
-			}
-		}
-	});
-var $author$project$Comments$listLines = function (articleId) {
-	return A2(
-		$author$project$Comments$seq,
-		$author$project$Comments$ensure(_Utils_Tuple0),
-		A2(
-			$author$project$Comments$decodeLines,
-			A2(
-				$selm$server$Database$Sql$query,
-				'SELECT id, author, body, created_at FROM comments WHERE article_id = ? ORDER BY created_at DESC',
-				_List_fromArray(
-					[
-						$selm$json$Json$Encode$string(articleId)
-					])),
-			_List_Nil));
-};
-var $author$project$Comments$recentCount = F2(
-	function (articleId, clientHash) {
-		return A2(
-			$author$project$Comments$seq,
-			$author$project$Comments$ensure(_Utils_Tuple0),
-			function () {
-				var _v0 = A2(
-					$selm$server$Database$Sql$query,
-					'SELECT COUNT(*) AS n FROM comments WHERE article_id = ? AND client_hash = ? AND created_at > datetime(\u0027now\u0027, \u0027-1 hour\u0027)',
-					_List_fromArray(
-						[
-							$selm$json$Json$Encode$string(articleId),
-							$selm$json$Json$Encode$string(clientHash)
-						]));
-				if (_v0.b) {
-					var row = _v0.a;
-					var _v1 = A2(
-						$selm$json$Json$Decode$decodeValue,
-						A2($selm$json$Json$Decode$field, 'n', $selm$json$Json$Decode$int),
-						row);
-					if (_v1.$ === 'Ok') {
-						var n = _v1.a;
-						return $selm$core$Result$Ok(n);
-					} else {
-						var err = _v1.a;
-						return $selm$core$Result$Err(
-							$selm$json$Json$Decode$errorToString(err));
-					}
-				} else {
-					return $selm$core$Result$Ok(0);
-				}
-			}());
-	});
-var $author$project$CommentBox$onMessage = F2(
-	function (msg, nextId) {
-		if (msg.$ === 'Add') {
-			var articleId = msg.a;
-			var author = msg.b;
-			var body = msg.c;
-			var clientHash = msg.d;
-			var reply = msg.e;
-			var _v1 = A2($author$project$Comments$recentCount, articleId, clientHash);
-			if (_v1.$ === 'Ok') {
-				var count = _v1.a;
-				if (count > 0) {
-					return A3($selm$server$Server$reply, nextId, reply, 'rate_limited');
-				} else {
-					var _v2 = A5($author$project$Comments$add, nextId, articleId, author, body, clientHash);
-					if (_v2.$ === 'Ok') {
-						return A3(
-							$selm$server$Server$reply,
-							nextId + 1,
-							reply,
-							'created:' + $selm$core$String$fromInt(nextId));
-					} else {
-						return $selm$server$Server$Crash;
-					}
-				}
-			} else {
-				return $selm$server$Server$Crash;
-			}
-		} else {
-			var articleId = msg.a;
-			var reply = msg.b;
-			var _v3 = $author$project$Comments$listLines(articleId);
-			if (_v3.$ === 'Ok') {
-				var lines = _v3.a;
-				return A3(
-					$selm$server$Server$reply,
-					nextId,
-					reply,
-					A2($selm$core$String$join, '\u000A', lines));
-			} else {
-				return $selm$server$Server$Crash;
-			}
-		}
-	});
-var $selm$server$Server$rejectMigrate = F2(
-	function (from, _v0) {
-		return $selm$core$Result$Err(
-			'unsupported schema version ' + $selm$core$String$fromInt(from));
-	});
-var $author$project$CommentBox$Add = F5(
-	function (a, b, c, d, e) {
-		return {$: 'Add', a: a, b: b, c: c, d: d, e: e};
-	});
-var $selm$json$Json$Decode$fail = _Json_fail;
-var $selm$json$Json$Decode$map2 = _Json_map2;
-var $selm$json$Json$Decode$map5 = _Json_map5;
-var $selm$json$Json$Decode$andThen = _Json_andThen;
-var $selm$server$Server$replySubject = A2(
-	$selm$json$Json$Decode$andThen,
-	function (_v0) {
-		return $selm$json$Json$Decode$succeed(
-			_Server_ambientReply(_Utils_Tuple0));
-	},
-	$selm$json$Json$Decode$succeed(_Utils_Tuple0));
-var $author$project$CommentBox$__selmDurable0_decodeMsg = A2(
-	$selm$json$Json$Decode$andThen,
-	function (tag) {
-		switch (tag) {
-			case 'Add':
-				return A6(
-					$selm$json$Json$Decode$map5,
-					$author$project$CommentBox$Add,
-					A2($selm$json$Json$Decode$field, 'a0', $selm$json$Json$Decode$string),
-					A2($selm$json$Json$Decode$field, 'a1', $selm$json$Json$Decode$string),
-					A2($selm$json$Json$Decode$field, 'a2', $selm$json$Json$Decode$string),
-					A2($selm$json$Json$Decode$field, 'a3', $selm$json$Json$Decode$string),
-					$selm$server$Server$replySubject);
-			case 'List':
-				return A3(
-					$selm$json$Json$Decode$map2,
-					$author$project$CommentBox$List,
-					A2($selm$json$Json$Decode$field, 'a0', $selm$json$Json$Decode$string),
-					$selm$server$Server$replySubject);
-			default:
-				return $selm$json$Json$Decode$fail('unknown msg: ' + tag);
-		}
-	},
-	A2($selm$json$Json$Decode$field, 'tag', $selm$json$Json$Decode$string));
-var $selm$json$Json$Encode$object = function (pairs) {
-	return _Json_wrap(
-		A3(
-			$selm$core$List$foldl,
-			F2(
-				function (_v0, obj) {
-					var k = _v0.a;
-					var v = _v0.b;
-					return A3(_Json_addField, k, v, obj);
-				}),
-			_Json_emptyObject(_Utils_Tuple0),
-			pairs));
-};
-var $author$project$CommentBox$__selmDurable0_encodeMsg = function (value) {
-	if (value.$ === 'Add') {
-		var a0 = value.a;
-		var a1 = value.b;
-		var a2 = value.c;
-		var a3 = value.d;
-		return $selm$json$Json$Encode$object(
-			_List_fromArray(
-				[
-					_Utils_Tuple2(
-					'tag',
-					$selm$json$Json$Encode$string('Add')),
-					_Utils_Tuple2(
-					'a0',
-					$selm$json$Json$Encode$string(a0)),
-					_Utils_Tuple2(
-					'a1',
-					$selm$json$Json$Encode$string(a1)),
-					_Utils_Tuple2(
-					'a2',
-					$selm$json$Json$Encode$string(a2)),
-					_Utils_Tuple2(
-					'a3',
-					$selm$json$Json$Encode$string(a3))
-				]));
-	} else {
-		var a0 = value.a;
-		return $selm$json$Json$Encode$object(
-			_List_fromArray(
-				[
-					_Utils_Tuple2(
-					'tag',
-					$selm$json$Json$Encode$string('List')),
-					_Utils_Tuple2(
-					'a0',
-					$selm$json$Json$Encode$string(a0))
-				]));
-	}
-};
-var $author$project$CommentBox$worker = $selm$server$Server$durable(
-	{
-		init: function (_v0) {
-			return 1;
-		},
-		name: $author$project$CommentBox$mailbox,
-		migrate: $selm$server$Server$rejectMigrate,
-		onAlarm: $author$project$CommentBox$onAlarm,
-		decodeMsg: $author$project$CommentBox$__selmDurable0_decodeMsg,
-		encodeMsg: $author$project$CommentBox$__selmDurable0_encodeMsg,
-		onMessage: $author$project$CommentBox$onMessage,
-		decodeModel: $selm$json$Json$Decode$int,
-		decodeReply: $selm$json$Json$Decode$string,
-		encodeModel: $selm$json$Json$Encode$int,
-		encodeReply: $selm$json$Json$Encode$string
-	});
-var $author$project$CommentBox$subject = $author$project$CommentBox$worker.subject;
 var $selm$core$Basics$neq = _Utils_notEqual;
 var $selm$core$String$endsWith = _String_endsWith;
 var $selm$core$String$slice = _String_slice;
@@ -8561,247 +8282,70 @@ var $selm$core$String$dropRight = F2(
 var $author$project$Main$normalize = function (path) {
 	return ((path !== '/') && A2($selm$core$String$endsWith, '/', path)) ? A2($selm$core$String$dropRight, 1, path) : path;
 };
-var $selm$core$Basics$not = _Basics_not;
-var $selm$core$String$length = _String_length;
-var $selm$core$String$isEmpty = function (string) {
-	return string === '';
-};
-var $selm$fetch$Fetch$bodyText = _Fetch_bodyText;
-var $selm$server$Server$bodyText = $selm$fetch$Fetch$bodyText;
-var $selm$server$Server$Env$get = _Server_envGet;
-var $selm$hash$Hash$toHex = _Hash_toHex;
-var $selm$bytes$Bytes$LE = {$: 'LE'};
-var $selm$bytes$Bytes$Encode$write = F3(
-	function (builder, mb, offset) {
-		switch (builder.$) {
-			case 'I8':
-				var n = builder.a;
-				return A3(_Bytes_write_i8, mb, offset, n);
-			case 'I16':
-				var e = builder.a;
-				var n = builder.b;
-				return A4(
-					_Bytes_write_i16,
-					mb,
-					offset,
-					n,
-					_Utils_eq(e, $selm$bytes$Bytes$LE));
-			case 'I32':
-				var e = builder.a;
-				var n = builder.b;
-				return A4(
-					_Bytes_write_i32,
-					mb,
-					offset,
-					n,
-					_Utils_eq(e, $selm$bytes$Bytes$LE));
-			case 'U8':
-				var n = builder.a;
-				return A3(_Bytes_write_u8, mb, offset, n);
-			case 'U16':
-				var e = builder.a;
-				var n = builder.b;
-				return A4(
-					_Bytes_write_u16,
-					mb,
-					offset,
-					n,
-					_Utils_eq(e, $selm$bytes$Bytes$LE));
-			case 'U32':
-				var e = builder.a;
-				var n = builder.b;
-				return A4(
-					_Bytes_write_u32,
-					mb,
-					offset,
-					n,
-					_Utils_eq(e, $selm$bytes$Bytes$LE));
-			case 'F32':
-				var e = builder.a;
-				var n = builder.b;
-				return A4(
-					_Bytes_write_f32,
-					mb,
-					offset,
-					n,
-					_Utils_eq(e, $selm$bytes$Bytes$LE));
-			case 'F64':
-				var e = builder.a;
-				var n = builder.b;
-				return A4(
-					_Bytes_write_f64,
-					mb,
-					offset,
-					n,
-					_Utils_eq(e, $selm$bytes$Bytes$LE));
-			case 'Seq':
-				var bs = builder.b;
-				return A3($selm$bytes$Bytes$Encode$writeSequence, bs, mb, offset);
-			case 'Utf8':
-				var s = builder.b;
-				return A3(_Bytes_write_string, mb, offset, s);
-			default:
-				var bs = builder.a;
-				return A3(_Bytes_write_bytes, mb, offset, bs);
-		}
-	});
-var $selm$bytes$Bytes$Encode$writeSequence = F3(
-	function (builders, mb, offset) {
-		writeSequence:
-		while (true) {
-			if (!builders.b) {
-				return offset;
-			} else {
-				var b = builders.a;
-				var bs = builders.b;
-				var $temp$builders = bs,
-					$temp$mb = mb,
-					$temp$offset = A3($selm$bytes$Bytes$Encode$write, b, mb, offset);
-				builders = $temp$builders;
-				mb = $temp$mb;
-				offset = $temp$offset;
-				continue writeSequence;
-			}
-		}
-	});
-var $selm$bytes$Bytes$Encode$getWidth = function (builder) {
-	switch (builder.$) {
-		case 'I8':
-			return 1;
-		case 'I16':
-			return 2;
-		case 'I32':
-			return 4;
-		case 'U8':
-			return 1;
-		case 'U16':
-			return 2;
-		case 'U32':
-			return 4;
-		case 'F32':
-			return 4;
-		case 'F64':
-			return 8;
-		case 'Seq':
-			var w = builder.a;
-			return w;
-		case 'Utf8':
-			var w = builder.a;
-			return w;
-		default:
-			var bs = builder.a;
-			return _Bytes_width(bs);
-	}
-};
-var $selm$bytes$Bytes$Encode$encode = _Bytes_encode;
-var $selm$hash$Hash$sha256 = _Hash_sha256;
-var $selm$bytes$Bytes$Encode$Utf8 = F2(
+var $author$project$CommentBox$List = F2(
 	function (a, b) {
-		return {$: 'Utf8', a: a, b: b};
+		return {$: 'List', a: a, b: b};
 	});
-var $selm$bytes$Bytes$Encode$string = function (str) {
-	return A2(
-		$selm$bytes$Bytes$Encode$Utf8,
-		_Bytes_getStringWidth(str),
-		str);
-};
-var $selm$core$List$head = function (list) {
-	if (list.b) {
-		var x = list.a;
-		var xs = list.b;
-		return $selm$core$Maybe$Just(x);
-	} else {
-		return $selm$core$Maybe$Nothing;
+var $selm$json$Json$Decode$map = _Json_map1;
+var $selm$json$Json$Decode$map2 = _Json_map2;
+var $selm$virtual_dom$VirtualDom$toHandlerInt = function (handler) {
+	switch (handler.$) {
+		case 'Normal':
+			return 0;
+		case 'MayStopPropagation':
+			return 1;
+		case 'MayPreventDefault':
+			return 2;
+		default:
+			return 3;
 	}
 };
-var $selm$core$String$trim = _String_trim;
-var $selm$core$Maybe$withDefault = F2(
-	function (_default, maybe) {
-		if (maybe.$ === 'Just') {
-			var value = maybe.a;
-			return value;
-		} else {
-			return _default;
-		}
-	});
-var $selm$fetch$Fetch$requestHeader = _Fetch_requestHeader;
-var $selm$server$Server$requestHeader = $selm$fetch$Fetch$requestHeader;
-var $author$project$Main$nonemptyOrUnknown = function (value) {
-	return (value === '') ? 'unknown' : value;
-};
-var $author$project$Main$connectingIp = function (request) {
-	var _v0 = A2($selm$server$Server$requestHeader, request, 'cf-connecting-ip');
-	if (_v0.$ === 'Just') {
-		var ip = _v0.a;
-		return $selm$core$String$trim(ip);
-	} else {
-		var _v1 = A2($selm$server$Server$requestHeader, request, 'x-forwarded-for');
-		if (_v1.$ === 'Just') {
-			var forwarded = _v1.a;
-			return $author$project$Main$nonemptyOrUnknown(
-				$selm$core$String$trim(
-					A2(
-						$selm$core$Maybe$withDefault,
-						'',
-						$selm$core$List$head(
-							A2($selm$core$String$split, ',', forwarded)))));
-		} else {
-			return 'unknown';
-		}
-	}
-};
-var $author$project$Main$hashClient = function (request) {
-	var pepper = function () {
-		var _v0 = $selm$server$Server$Env$get('RATE_LIMIT_PEPPER');
-		if (_v0.$ === 'Just') {
-			var value = _v0.a;
-			return value;
-		} else {
-			var _v1 = $selm$server$Server$Env$get('SELM_MAILBOX_TOKEN');
-			if (_v1.$ === 'Just') {
-				var value = _v1.a;
-				return value;
-			} else {
-				return 'change-me';
-			}
-		}
-	}();
-	var payload = pepper + (':' + $author$project$Main$connectingIp(request));
-	return $selm$hash$Hash$toHex(
-		$selm$hash$Hash$sha256(
-			$selm$bytes$Bytes$Encode$encode(
-				$selm$bytes$Bytes$Encode$string(payload))));
-};
-var $selm$core$String$startsWith = _String_startsWith;
-var $author$project$Main$mapAddReply = function (msg) {
-	return (msg === 'rate_limited') ? A2($selm$server$Server$text, 429, 'one comment per article per hour') : (A2($selm$core$String$startsWith, 'created:', msg) ? A2($selm$server$Server$text, 201, msg) : A2($selm$server$Server$text, 500, msg));
-};
-var $author$project$Main$isArticleIdChar = function (c) {
-	return $selm$core$Char$isAlphaNum(c) || (_Utils_eq(
-		c,
-		_Utils_chr('-')) || _Utils_eq(
-		c,
-		_Utils_chr('_')));
-};
-var $author$project$Main$validArticleId = function (id) {
-	return ($selm$core$String$length(id) > 0) && (($selm$core$String$length(id) <= 200) && A2($selm$core$String$all, $author$project$Main$isArticleIdChar, id));
-};
-var $selm$core$String$toLower = _String_toLower;
-var $selm$core$String$contains = _String_contains;
-var $selm$core$String$replace = F3(
-	function (before, after, string) {
+var $selm$html$Html$a = _VirtualDom_node('a');
+var $selm$html$Html$p = _VirtualDom_node('p');
+var $selm$html$Html$h1 = _VirtualDom_node('h1');
+var $selm$html$Html$div = _VirtualDom_node('div');
+var $selm$json$Json$Encode$string = _Json_wrap;
+var $selm$html$Html$Attributes$stringProperty = F2(
+	function (key, string) {
 		return A2(
-			$selm$core$String$join,
-			after,
-			A2($selm$core$String$split, before, string));
+			_VirtualDom_property,
+			key,
+			$selm$json$Json$Encode$string(string));
 	});
-var $selm$core$String$dropLeft = F2(
-	function (n, string) {
-		return (n < 1) ? string : A3(
-			$selm$core$String$slice,
-			n,
-			$selm$core$String$length(string),
-			string);
+var $selm$html$Html$Attributes$href = function (url) {
+	return A2(
+		$selm$html$Html$Attributes$stringProperty,
+		'href',
+		_VirtualDom_noJavaScriptUri(url));
+};
+var $selm$virtual_dom$VirtualDom$node = function (tag) {
+	return _VirtualDom_node(
+		_VirtualDom_noScript(tag));
+};
+var $selm$html$Html$node = $selm$virtual_dom$VirtualDom$node;
+var $selm$virtual_dom$VirtualDom$text = _VirtualDom_text;
+var $selm$html$Html$text = $selm$virtual_dom$VirtualDom$text;
+var $selm$html$Html$Attributes$class = $selm$html$Html$Attributes$stringProperty('className');
+var $selm$html$Html$ul = _VirtualDom_node('ul');
+var $selm$html$Html$nav = _VirtualDom_node('nav');
+var $selm$html$Html$Attributes$rel = _VirtualDom_attribute('rel');
+var $selm$html$Html$Document$body = _VirtualDom_node('body');
+var $selm$html$Html$Document$head = _VirtualDom_node('head');
+var $selm$html$Html$Document$html = _VirtualDom_node('html');
+var $selm$html$Html$Document$link = _VirtualDom_node('link');
+var $selm$html$Html$Document$meta = _VirtualDom_node('meta');
+var $selm$html$Html$Attributes$name = $selm$html$Html$Attributes$stringProperty('name');
+var $selm$html$Html$Attributes$content = $selm$html$Html$Attributes$stringProperty('content');
+var $author$project$OpenGraph$name = F2(
+	function (key, value) {
+		return A2(
+			$selm$html$Html$Document$meta,
+			_List_fromArray(
+				[
+					$selm$html$Html$Attributes$name(key),
+					$selm$html$Html$Attributes$content(value)
+				]),
+			_List_Nil);
 	});
 var $selm$core$List$foldrHelper = F4(
 	function (fn, acc, ctr, ls) {
@@ -8857,504 +8401,6 @@ var $selm$core$List$foldrHelper = F4(
 var $selm$core$List$foldr = F3(
 	function (fn, acc, ls) {
 		return A4($selm$core$List$foldrHelper, fn, acc, 0, ls);
-	});
-var $selm$core$List$maybeCons = F3(
-	function (f, mx, xs) {
-		var _v0 = f(mx);
-		if (_v0.$ === 'Just') {
-			var x = _v0.a;
-			return A2($selm$core$List$cons, x, xs);
-		} else {
-			return xs;
-		}
-	});
-var $selm$core$List$filterMap = F2(
-	function (f, xs) {
-		return A3(
-			$selm$core$List$foldr,
-			$selm$core$List$maybeCons(f),
-			_List_Nil,
-			xs);
-	});
-var $author$project$Main$percentDecode = function (value) {
-	return A3(
-		$selm$core$String$replace,
-		'%25',
-		'%',
-		A3(
-			$selm$core$String$replace,
-			'%3D',
-			'=',
-			A3(
-				$selm$core$String$replace,
-				'%26',
-				'&',
-				A3(
-					$selm$core$String$replace,
-					'%40',
-					'@',
-					A3(
-						$selm$core$String$replace,
-						'%2F',
-						'/',
-						A3(
-							$selm$core$String$replace,
-							'%29',
-							')',
-							A3(
-								$selm$core$String$replace,
-								'%28',
-								'(',
-								A3(
-									$selm$core$String$replace,
-									'%21',
-									'!',
-									A3(
-										$selm$core$String$replace,
-										'%3F',
-										'?',
-										A3(
-											$selm$core$String$replace,
-											'%3B',
-											';',
-											A3(
-												$selm$core$String$replace,
-												'%3A',
-												':',
-												A3(
-													$selm$core$String$replace,
-													'%2C',
-													',',
-													A3(
-														$selm$core$String$replace,
-														'%22',
-														'\u0022',
-														A3(
-															$selm$core$String$replace,
-															'%27',
-															'\u0027',
-															A3(
-																$selm$core$String$replace,
-																'%20',
-																' ',
-																A3(
-																	$selm$core$String$replace,
-																	'%0D',
-																	'',
-																	A3($selm$core$String$replace, '%0A', '\u000A', value)))))))))))))))));
-};
-var $author$project$Main$formField = F2(
-	function (name, raw) {
-		var prefix = name + '=';
-		var _v0 = A2(
-			$selm$core$List$filterMap,
-			function (pair) {
-				return A2($selm$core$String$startsWith, prefix, pair) ? $selm$core$Maybe$Just(
-					$author$project$Main$percentDecode(
-						A2(
-							$selm$core$String$dropLeft,
-							$selm$core$String$length(prefix),
-							pair))) : $selm$core$Maybe$Nothing;
-			},
-			A2($selm$core$String$split, '&', raw));
-		if (_v0.b) {
-			var value = _v0.a;
-			return $selm$core$String$trim(
-				A3($selm$core$String$replace, '+', ' ', value));
-		} else {
-			return '';
-		}
-	});
-var $author$project$Main$splitAuthorBody = function (raw) {
-	var _v0 = A2($selm$core$String$split, '\u000A', raw);
-	if (_v0.b) {
-		var first = _v0.a;
-		var rest = _v0.b;
-		return _Utils_Tuple2(
-			$selm$core$String$trim(first),
-			$selm$core$String$trim(
-				A2($selm$core$String$join, '\u000A', rest)));
-	} else {
-		return _Utils_Tuple2('', '');
-	}
-};
-var $author$project$Main$parseCommentBody = F2(
-	function (request, raw) {
-		var contentType = $selm$core$String$toLower(
-			A2(
-				$selm$core$Maybe$withDefault,
-				'',
-				A2($selm$server$Server$requestHeader, request, 'content-type')));
-		return A2($selm$core$String$contains, 'application/x-www-form-urlencoded', contentType) ? _Utils_Tuple2(
-			A2($author$project$Main$formField, 'author', raw),
-			A2($author$project$Main$formField, 'body', raw)) : $author$project$Main$splitAuthorBody(raw);
-	});
-var $author$project$Main$postComment = F2(
-	function (request, articleId) {
-		var clientHash = $author$project$Main$hashClient(request);
-		var raw = $selm$server$Server$bodyText(request);
-		var _v0 = A2($author$project$Main$parseCommentBody, request, raw);
-		var author = _v0.a;
-		var body = _v0.b;
-		return (!$author$project$Main$validArticleId(articleId)) ? A2($selm$server$Server$text, 400, 'invalid article id') : (($selm$core$String$isEmpty(author) || $selm$core$String$isEmpty(body)) ? A2($selm$server$Server$text, 400, 'author and body required') : (($selm$core$String$length(author) > 80) ? A2($selm$server$Server$text, 400, 'author too long') : (($selm$core$String$length(body) > 4000) ? A2($selm$server$Server$text, 400, 'body too long') : A4(
-			$selm$server$Server$callMap,
-			$author$project$CommentBox$subject,
-			5000,
-			function (r) {
-				return A5($author$project$CommentBox$Add, articleId, author, body, clientHash, r);
-			},
-			$author$project$Main$mapAddReply))));
-	});
-var $selm$core$List$map = F2(
-	function (f, xs) {
-		return A3(
-			$selm$core$List$foldr,
-			F2(
-				function (x, acc) {
-					return A2(
-						$selm$core$List$cons,
-						f(x),
-						acc);
-				}),
-			_List_Nil,
-			xs);
-	});
-var $author$project$Rss$escape = function (text) {
-	return A3(
-		$selm$core$String$replace,
-		'\u0027',
-		'&apos;',
-		A3(
-			$selm$core$String$replace,
-			'\u0022',
-			'&quot;',
-			A3(
-				$selm$core$String$replace,
-				'>',
-				'&gt;',
-				A3(
-					$selm$core$String$replace,
-					'<',
-					'&lt;',
-					A3($selm$core$String$replace, '&', '&amp;', text)))));
-};
-var $author$project$Rss$itemXml = function (item) {
-	var pub = function () {
-		var _v0 = item.pubDate;
-		if (_v0.$ === 'Just') {
-			var date = _v0.a;
-			return '\u000A      <pubDate>' + ($author$project$Rss$escape(date) + '</pubDate>');
-		} else {
-			return '';
-		}
-	}();
-	return '\u000A    <item>\u000A      <title>' + ($author$project$Rss$escape(item.title) + ('</title>\u000A      <link>' + ($author$project$Rss$escape(item.link) + ('</link>\u000A      <guid>' + ($author$project$Rss$escape(item.link) + ('</guid>\u000A      <description>' + ($author$project$Rss$escape(item.description) + ('</description>' + (pub + '\u000A    </item>')))))))));
-};
-var $author$project$Rss$feed = function (channel) {
-	var language = function () {
-		var _v0 = channel.language;
-		if (_v0.$ === 'Just') {
-			var code = _v0.a;
-			return '\u000A    <language>' + ($author$project$Rss$escape(code) + '</language>');
-		} else {
-			return '';
-		}
-	}();
-	var items = A2(
-		$selm$core$String$join,
-		'',
-		A2($selm$core$List$map, $author$project$Rss$itemXml, channel.items));
-	return '<?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022?>\u000A<rss version=\u00222.0\u0022>\u000A  <channel>\u000A    <title>' + ($author$project$Rss$escape(channel.title) + ('</title>\u000A    <link>' + ($author$project$Rss$escape(channel.link) + ('</link>\u000A    <description>' + ($author$project$Rss$escape(channel.description) + ('</description>' + (language + (items + '\u000A  </channel>\u000A</rss>\u000A'))))))));
-};
-var $author$project$Feed$pad2 = function (n) {
-	return (n < 10) ? ('0' + $selm$core$String$fromInt(n)) : $selm$core$String$fromInt(n);
-};
-var $selm$core$String$toInt = _String_toInt;
-var $author$project$Feed$monthAbbr = function (month) {
-	var _v0 = $selm$core$String$toInt(month);
-	_v0$12:
-	while (true) {
-		if (_v0.$ === 'Just') {
-			switch (_v0.a) {
-				case 1:
-					return 'Jan';
-				case 2:
-					return 'Feb';
-				case 3:
-					return 'Mar';
-				case 4:
-					return 'Apr';
-				case 5:
-					return 'May';
-				case 6:
-					return 'Jun';
-				case 7:
-					return 'Jul';
-				case 8:
-					return 'Aug';
-				case 9:
-					return 'Sep';
-				case 10:
-					return 'Oct';
-				case 11:
-					return 'Nov';
-				case 12:
-					return 'Dec';
-				default:
-					break _v0$12;
-			}
-		} else {
-			break _v0$12;
-		}
-	}
-	return month;
-};
-var $author$project$Feed$rfc822Date = function (date) {
-	var _v0 = A2($selm$core$String$split, '-', date);
-	if (((_v0.b && _v0.b.b) && _v0.b.b.b) && (!_v0.b.b.b.b)) {
-		var year = _v0.a;
-		var _v1 = _v0.b;
-		var month = _v1.a;
-		var _v2 = _v1.b;
-		var day = _v2.a;
-		var _v3 = $selm$core$String$toInt(day);
-		if (_v3.$ === 'Just') {
-			var d = _v3.a;
-			return $author$project$Feed$pad2(d) + (' ' + ($author$project$Feed$monthAbbr(month) + (' ' + (year + ' 00:00:00 GMT'))));
-		} else {
-			return date;
-		}
-	} else {
-		return date;
-	}
-};
-var $author$project$SiteMeta$baseUrl = 'https://career.paintbynate.art';
-var $author$project$SiteMeta$absoluteUrl = function (path) {
-	var trimmed = A2($selm$core$String$startsWith, '/', path) ? A2($selm$core$String$dropLeft, 1, path) : path;
-	var pretty = (trimmed === 'index.html') ? '' : (A2($selm$core$String$endsWith, '/index.html', trimmed) ? (A2(
-		$selm$core$String$dropRight,
-		$selm$core$String$length('/index.html'),
-		trimmed) + '/') : (A2($selm$core$String$endsWith, '.html', trimmed) ? A2($selm$core$String$dropRight, 5, trimmed) : trimmed));
-	return (pretty === '') ? ($author$project$SiteMeta$baseUrl + '/') : ($author$project$SiteMeta$baseUrl + ('/' + pretty));
-};
-var $author$project$Feed$toItem = function (post) {
-	return {
-		link: $author$project$SiteMeta$absoluteUrl('articles/' + (post.id + '.html')),
-		title: post.title,
-		pubDate: $selm$core$Maybe$Just(
-			$author$project$Feed$rfc822Date(post.date)),
-		description: post.description
-	};
-};
-var $author$project$SiteMeta$defaultDescription = 'Software engineer, entrepreneur, and professional artist based in Tallinn, Estonia.';
-var $author$project$Feed$xml = $author$project$Rss$feed(
-	{
-		link: $author$project$SiteMeta$baseUrl + '/',
-		items: A2($selm$core$List$map, $author$project$Feed$toItem, $author$project$Generated$Articles$all),
-		title: 'Nathan Johnson',
-		language: $selm$core$Maybe$Just('en'),
-		description: $author$project$SiteMeta$defaultDescription
-	});
-var $selm$core$List$find = F2(
-	function (predicate, list) {
-		find:
-		while (true) {
-			if (!list.b) {
-				return $selm$core$Maybe$Nothing;
-			} else {
-				var first = list.a;
-				var rest = list.b;
-				if (predicate(first)) {
-					return $selm$core$Maybe$Just(first);
-				} else {
-					var $temp$predicate = predicate,
-						$temp$list = rest;
-					predicate = $temp$predicate;
-					list = $temp$list;
-					continue find;
-				}
-			}
-		}
-	});
-var $selm$json$Json$Decode$map = _Json_map1;
-var $selm$virtual_dom$VirtualDom$toHandlerInt = function (handler) {
-	switch (handler.$) {
-		case 'Normal':
-			return 0;
-		case 'MayStopPropagation':
-			return 1;
-		case 'MayPreventDefault':
-			return 2;
-		default:
-			return 3;
-	}
-};
-var $selm$html$Html$p = _VirtualDom_node('p');
-var $selm$html$Html$h1 = _VirtualDom_node('h1');
-var $selm$html$Html$ul = _VirtualDom_node('ul');
-var $selm$html$Html$div = _VirtualDom_node('div');
-var $selm$core$List$takeReverse = F3(
-	function (n, list, kept) {
-		takeReverse:
-		while (true) {
-			if (n <= 0) {
-				return kept;
-			} else {
-				if (!list.b) {
-					return kept;
-				} else {
-					var x = list.a;
-					var xs = list.b;
-					var $temp$n = n - 1,
-						$temp$list = xs,
-						$temp$kept = A2($selm$core$List$cons, x, kept);
-					n = $temp$n;
-					list = $temp$list;
-					kept = $temp$kept;
-					continue takeReverse;
-				}
-			}
-		}
-	});
-var $selm$core$List$takeTailRec = F2(
-	function (n, list) {
-		return $selm$core$List$reverse(
-			A3($selm$core$List$takeReverse, n, list, _List_Nil));
-	});
-var $selm$core$List$takeFast = F3(
-	function (ctr, n, list) {
-		if (n <= 0) {
-			return _List_Nil;
-		} else {
-			var _v0 = _Utils_Tuple2(n, list);
-			_v0$1:
-			while (true) {
-				_v0$5:
-				while (true) {
-					if (!_v0.b.b) {
-						return list;
-					} else {
-						if (_v0.b.b.b) {
-							switch (_v0.a) {
-								case 1:
-									break _v0$1;
-								case 2:
-									var _v2 = _v0.b;
-									var x = _v2.a;
-									var _v3 = _v2.b;
-									var y = _v3.a;
-									return _List_fromArray(
-										[x, y]);
-								case 3:
-									if (_v0.b.b.b.b) {
-										var _v4 = _v0.b;
-										var x = _v4.a;
-										var _v5 = _v4.b;
-										var y = _v5.a;
-										var _v6 = _v5.b;
-										var z = _v6.a;
-										return _List_fromArray(
-											[x, y, z]);
-									} else {
-										break _v0$5;
-									}
-								default:
-									if (_v0.b.b.b.b && _v0.b.b.b.b.b) {
-										var _v7 = _v0.b;
-										var x = _v7.a;
-										var _v8 = _v7.b;
-										var y = _v8.a;
-										var _v9 = _v8.b;
-										var z = _v9.a;
-										var _v10 = _v9.b;
-										var w = _v10.a;
-										var tl = _v10.b;
-										return (ctr > 1000) ? A2(
-											$selm$core$List$cons,
-											x,
-											A2(
-												$selm$core$List$cons,
-												y,
-												A2(
-													$selm$core$List$cons,
-													z,
-													A2(
-														$selm$core$List$cons,
-														w,
-														A2($selm$core$List$takeTailRec, n - 4, tl))))) : A2(
-											$selm$core$List$cons,
-											x,
-											A2(
-												$selm$core$List$cons,
-												y,
-												A2(
-													$selm$core$List$cons,
-													z,
-													A2(
-														$selm$core$List$cons,
-														w,
-														A3($selm$core$List$takeFast, ctr + 1, n - 4, tl)))));
-									} else {
-										break _v0$5;
-									}
-							}
-						} else {
-							if (_v0.a === 1) {
-								break _v0$1;
-							} else {
-								break _v0$5;
-							}
-						}
-					}
-				}
-				return list;
-			}
-			var _v1 = _v0.b;
-			var x = _v1.a;
-			return _List_fromArray(
-				[x]);
-		}
-	});
-var $selm$core$List$take = F2(
-	function (n, list) {
-		return A3($selm$core$List$takeFast, 0, n, list);
-	});
-var $selm$virtual_dom$VirtualDom$text = _VirtualDom_text;
-var $selm$html$Html$text = $selm$virtual_dom$VirtualDom$text;
-var $selm$html$Html$Attributes$stringProperty = F2(
-	function (key, string) {
-		return A2(
-			_VirtualDom_property,
-			key,
-			$selm$json$Json$Encode$string(string));
-	});
-var $selm$html$Html$Attributes$class = $selm$html$Html$Attributes$stringProperty('className');
-var $selm$html$Html$a = _VirtualDom_node('a');
-var $selm$html$Html$nav = _VirtualDom_node('nav');
-var $selm$html$Html$Attributes$rel = _VirtualDom_attribute('rel');
-var $selm$html$Html$Document$body = _VirtualDom_node('body');
-var $selm$html$Html$Document$head = _VirtualDom_node('head');
-var $selm$html$Html$Attributes$href = function (url) {
-	return A2(
-		$selm$html$Html$Attributes$stringProperty,
-		'href',
-		_VirtualDom_noJavaScriptUri(url));
-};
-var $selm$html$Html$Document$html = _VirtualDom_node('html');
-var $selm$html$Html$Document$link = _VirtualDom_node('link');
-var $selm$html$Html$Document$meta = _VirtualDom_node('meta');
-var $selm$html$Html$Attributes$name = $selm$html$Html$Attributes$stringProperty('name');
-var $selm$html$Html$Attributes$content = $selm$html$Html$Attributes$stringProperty('content');
-var $author$project$OpenGraph$name = F2(
-	function (key, value) {
-		return A2(
-			$selm$html$Html$Document$meta,
-			_List_fromArray(
-				[
-					$selm$html$Html$Attributes$name(key),
-					$selm$html$Html$Attributes$content(value)
-				]),
-			_List_Nil);
 	});
 var $selm$core$List$append = F2(
 	function (xs, ys) {
@@ -9475,6 +8521,25 @@ var $author$project$Layout$navItem = F2(
 				]));
 	});
 var $author$project$SiteMeta$siteName = 'Nathan Johnson';
+var $selm$core$String$length = _String_length;
+var $author$project$SiteMeta$baseUrl = 'https://career.paintbynate.art';
+var $selm$core$String$dropLeft = F2(
+	function (n, string) {
+		return (n < 1) ? string : A3(
+			$selm$core$String$slice,
+			n,
+			$selm$core$String$length(string),
+			string);
+	});
+var $selm$core$String$startsWith = _String_startsWith;
+var $author$project$SiteMeta$absoluteUrl = function (path) {
+	var trimmed = A2($selm$core$String$startsWith, '/', path) ? A2($selm$core$String$dropLeft, 1, path) : path;
+	var pretty = (trimmed === 'index.html') ? '' : (A2($selm$core$String$endsWith, '/index.html', trimmed) ? (A2(
+		$selm$core$String$dropRight,
+		$selm$core$String$length('/index.html'),
+		trimmed) + '/') : (A2($selm$core$String$endsWith, '.html', trimmed) ? A2($selm$core$String$dropRight, 5, trimmed) : trimmed));
+	return (pretty === '') ? ($author$project$SiteMeta$baseUrl + '/') : ($author$project$SiteMeta$baseUrl + ('/' + pretty));
+};
 var $author$project$Layout$formatTitle = function (pageTitle) {
 	return (pageTitle === '') ? 'Nathan Johnson' : (pageTitle + ' - Nathan Johnson');
 };
@@ -9721,7 +8786,13 @@ var $author$project$Layout$layout = F2(
 						]))
 				]));
 	});
+var $selm$core$String$lines = _String_lines;
+var $selm$html$Html$ol = _VirtualDom_node('ol');
+var $selm$core$String$trim = _String_trim;
+var $author$project$Markdown$fence = '```';
+var $selm$html$Html$em = _VirtualDom_node('em');
 var $selm$html$Html$Attributes$alt = $selm$html$Html$Attributes$stringProperty('alt');
+var $selm$html$Html$del = _VirtualDom_node('del');
 var $selm$html$Html$img = _VirtualDom_node('img');
 var $selm$html$Html$Attributes$src = function (url) {
 	return A2(
@@ -9729,6 +8800,2883 @@ var $selm$html$Html$Attributes$src = function (url) {
 		'src',
 		_VirtualDom_noJavaScriptOrHtmlUri(url));
 };
+var $selm$html$Html$code = _VirtualDom_node('code');
+var $selm$core$List$head = function (list) {
+	if (list.b) {
+		var x = list.a;
+		var xs = list.b;
+		return $selm$core$Maybe$Just(x);
+	} else {
+		return $selm$core$Maybe$Nothing;
+	}
+};
+var $selm$core$String$left = F2(
+	function (n, string) {
+		return (n < 1) ? '' : A3($selm$core$String$slice, 0, n, string);
+	});
+var $selm$core$String$cons = _String_cons;
+var $selm$core$String$fromChar = function (_char) {
+	return A2($selm$core$String$cons, _char, '');
+};
+var $selm$core$Char$fromCode = _Char_fromCode;
+var $author$project$Markdown$tick = $selm$core$String$fromChar(
+	$selm$core$Char$fromCode(96));
+var $selm$core$List$filter = F2(
+	function (isGood, list) {
+		return A3(
+			$selm$core$List$foldr,
+			F2(
+				function (x, xs) {
+					return isGood(x) ? A2($selm$core$List$cons, x, xs) : xs;
+				}),
+			_List_Nil,
+			list);
+	});
+var $selm$html$Html$strong = _VirtualDom_node('strong');
+var $selm$core$String$indexes = _String_indexes;
+var $selm$core$Maybe$map = F2(
+	function (f, maybe) {
+		if (maybe.$ === 'Just') {
+			var value = maybe.a;
+			return $selm$core$Maybe$Just(
+				f(value));
+		} else {
+			return $selm$core$Maybe$Nothing;
+		}
+	});
+var $author$project$Markdown$BoldMark = {$: 'BoldMark'};
+var $author$project$Markdown$CodeMark = {$: 'CodeMark'};
+var $author$project$Markdown$LinkMark = {$: 'LinkMark'};
+var $author$project$Markdown$StarMark = {$: 'StarMark'};
+var $selm$core$List$sortBy = _List_sortBy;
+var $selm$core$List$maybeCons = F3(
+	function (f, mx, xs) {
+		var _v0 = f(mx);
+		if (_v0.$ === 'Just') {
+			var x = _v0.a;
+			return A2($selm$core$List$cons, x, xs);
+		} else {
+			return xs;
+		}
+	});
+var $selm$core$List$filterMap = F2(
+	function (f, xs) {
+		return A3(
+			$selm$core$List$foldr,
+			$selm$core$List$maybeCons(f),
+			_List_Nil,
+			xs);
+	});
+var $author$project$Markdown$pickMark = function (maybeMarks) {
+	var candidates = A2(
+		$selm$core$List$filterMap,
+		function (x) {
+			return x;
+		},
+		maybeMarks);
+	var _v0 = A2(
+		$selm$core$List$sortBy,
+		function ($) {
+			return $.at;
+		},
+		candidates);
+	if (_v0.b) {
+		var first = _v0.a;
+		return $selm$core$Maybe$Just(first);
+	} else {
+		return $selm$core$Maybe$Nothing;
+	}
+};
+var $author$project$Markdown$ImageMark = {$: 'ImageMark'};
+var $author$project$Markdown$UnderMark = {$: 'UnderMark'};
+var $author$project$Markdown$StrikeMark = {$: 'StrikeMark'};
+var $selm$core$Basics$not = _Basics_not;
+var $author$project$Markdown$charAt = F2(
+	function (i, text) {
+		return (i < 0) ? '' : A2(
+			$selm$core$String$left,
+			1,
+			A2($selm$core$String$dropLeft, i, text));
+	});
+var $author$project$Markdown$isBlank = function (c) {
+	return $selm$core$String$trim(c) === '';
+};
+var $selm$core$String$foldr = _String_foldr;
+var $selm$core$String$toList = function (string) {
+	return A3($selm$core$String$foldr, $selm$core$List$cons, _List_Nil, string);
+};
+var $author$project$Markdown$isWordChar = function (c) {
+	var _v0 = $selm$core$String$toList(c);
+	if (_v0.b) {
+		var ch = _v0.a;
+		return $selm$core$Char$isAlphaNum(ch);
+	} else {
+		return false;
+	}
+};
+var $author$project$Markdown$validOpen = F3(
+	function (delim, text, i) {
+		var prev = A2($author$project$Markdown$charAt, i - 1, text);
+		var next = A2($author$project$Markdown$charAt, i + 1, text);
+		return (!$author$project$Markdown$isBlank(next)) && ((!_Utils_eq(next, delim)) && ((!_Utils_eq(prev, delim)) && ((delim === '*') || (!$author$project$Markdown$isWordChar(prev)))));
+	});
+var $author$project$Markdown$nextItalic = F2(
+	function (delim, text) {
+		return $selm$core$List$head(
+			A2(
+				$selm$core$List$filter,
+				A2($author$project$Markdown$validOpen, delim, text),
+				A2($selm$core$String$indexes, delim, text)));
+	});
+var $author$project$Markdown$nextMark = function (text) {
+	var strikeAt = $selm$core$List$head(
+		A2($selm$core$String$indexes, '~~', text));
+	var underAt = A2($author$project$Markdown$nextItalic, '_', text);
+	var imageAt = $selm$core$List$head(
+		A2($selm$core$String$indexes, '![', text));
+	var tickAt = $selm$core$List$head(
+		A2($selm$core$String$indexes, $author$project$Markdown$tick, text));
+	var starAt = A2($author$project$Markdown$nextItalic, '*', text);
+	var linkAt = $selm$core$List$head(
+		A2($selm$core$String$indexes, '[', text));
+	var boldAt = $selm$core$List$head(
+		A2($selm$core$String$indexes, '**', text));
+	return $author$project$Markdown$pickMark(
+		_List_fromArray(
+			[
+				A2(
+				$selm$core$Maybe$map,
+				function (t) {
+					return {at: t, kind: $author$project$Markdown$CodeMark};
+				},
+				tickAt),
+				A2(
+				$selm$core$Maybe$map,
+				function (b) {
+					return {at: b, kind: $author$project$Markdown$BoldMark};
+				},
+				boldAt),
+				A2(
+				$selm$core$Maybe$map,
+				function (s) {
+					return {at: s, kind: $author$project$Markdown$StrikeMark};
+				},
+				strikeAt),
+				A2(
+				$selm$core$Maybe$map,
+				function (s) {
+					return {at: s, kind: $author$project$Markdown$StarMark};
+				},
+				starAt),
+				A2(
+				$selm$core$Maybe$map,
+				function (u) {
+					return {at: u, kind: $author$project$Markdown$UnderMark};
+				},
+				underAt),
+				A2(
+				$selm$core$Maybe$map,
+				function (i) {
+					return {at: i, kind: $author$project$Markdown$ImageMark};
+				},
+				imageAt),
+				A2(
+				$selm$core$Maybe$map,
+				function (l) {
+					return {at: l, kind: $author$project$Markdown$LinkMark};
+				},
+				linkAt)
+			]));
+};
+var $author$project$Markdown$validClose = F3(
+	function (delim, body, j) {
+		var prev = A2($author$project$Markdown$charAt, j - 1, body);
+		var next = A2($author$project$Markdown$charAt, j + 1, body);
+		return (j > 0) && ((!$author$project$Markdown$isBlank(prev)) && ((!_Utils_eq(prev, delim)) && ((!_Utils_eq(next, delim)) && ((delim === '*') || (!$author$project$Markdown$isWordChar(next))))));
+	});
+var $author$project$Markdown$inline = function (text) {
+	return $selm$core$List$reverse(
+		A2($author$project$Markdown$inlineHelp, text, _List_Nil));
+};
+var $author$project$Markdown$inlineHelp = F2(
+	function (text, acc) {
+		var _v7 = $author$project$Markdown$nextMark(text);
+		if (_v7.$ === 'Nothing') {
+			return (text === '') ? acc : A2(
+				$selm$core$List$cons,
+				$selm$html$Html$text(text),
+				acc);
+		} else {
+			var mark = _v7.a;
+			var before = A2($selm$core$String$left, mark.at, text);
+			var baseAcc = (before === '') ? acc : A2(
+				$selm$core$List$cons,
+				$selm$html$Html$text(before),
+				acc);
+			var after = A2($selm$core$String$dropLeft, mark.at, text);
+			var _v8 = mark.kind;
+			switch (_v8.$) {
+				case 'CodeMark':
+					return A2($author$project$Markdown$takeInlineCode, after, baseAcc);
+				case 'BoldMark':
+					return A2($author$project$Markdown$takeInlineBold, after, baseAcc);
+				case 'StrikeMark':
+					return A2($author$project$Markdown$takeInlineStrike, after, baseAcc);
+				case 'StarMark':
+					return A3($author$project$Markdown$takeInlineItalic, '*', after, baseAcc);
+				case 'UnderMark':
+					return A3($author$project$Markdown$takeInlineItalic, '_', after, baseAcc);
+				case 'LinkMark':
+					return A2($author$project$Markdown$takeInlineLink, after, baseAcc);
+				default:
+					return A2($author$project$Markdown$takeInlineImage, after, baseAcc);
+			}
+		}
+	});
+var $author$project$Markdown$takeInlineBold = F2(
+	function (afterOpen, acc) {
+		return A4(
+			$author$project$Markdown$takeInlineWrapped,
+			'**',
+			function (kids) {
+				return A2($selm$html$Html$strong, _List_Nil, kids);
+			},
+			afterOpen,
+			acc);
+	});
+var $author$project$Markdown$takeInlineCode = F2(
+	function (afterOpen, acc) {
+		var body = A2($selm$core$String$dropLeft, 1, afterOpen);
+		var _v6 = $selm$core$List$head(
+			A2($selm$core$String$indexes, $author$project$Markdown$tick, body));
+		if (_v6.$ === 'Nothing') {
+			return A2(
+				$selm$core$List$cons,
+				$selm$html$Html$text(
+					_Utils_ap($author$project$Markdown$tick, body)),
+				acc);
+		} else {
+			var end = _v6.a;
+			var codeText = A2($selm$core$String$left, end, body);
+			var rest = A2($selm$core$String$dropLeft, end + 1, body);
+			return A2(
+				$author$project$Markdown$inlineHelp,
+				rest,
+				A2(
+					$selm$core$List$cons,
+					A2(
+						$selm$html$Html$code,
+						_List_Nil,
+						_List_fromArray(
+							[
+								$selm$html$Html$text(codeText)
+							])),
+					acc));
+		}
+	});
+var $author$project$Markdown$takeInlineLink = F2(
+	function (afterOpen, acc) {
+		var body = A2($selm$core$String$dropLeft, 1, afterOpen);
+		var _v4 = $selm$core$List$head(
+			A2($selm$core$String$indexes, '](', body));
+		if (_v4.$ === 'Nothing') {
+			return A2(
+				$selm$core$List$cons,
+				$selm$html$Html$text('[' + body),
+				acc);
+		} else {
+			var labelEnd = _v4.a;
+			var afterLabel = A2($selm$core$String$dropLeft, labelEnd + 2, body);
+			var label = A2($selm$core$String$left, labelEnd, body);
+			var _v5 = $selm$core$List$head(
+				A2($selm$core$String$indexes, ')', afterLabel));
+			if (_v5.$ === 'Nothing') {
+				return A2(
+					$selm$core$List$cons,
+					$selm$html$Html$text('[' + body),
+					acc);
+			} else {
+				var hrefEnd = _v5.a;
+				var rest = A2($selm$core$String$dropLeft, hrefEnd + 1, afterLabel);
+				var href = A2($selm$core$String$left, hrefEnd, afterLabel);
+				return A2(
+					$author$project$Markdown$inlineHelp,
+					rest,
+					A2(
+						$selm$core$List$cons,
+						A2(
+							$selm$html$Html$a,
+							_List_fromArray(
+								[
+									$selm$html$Html$Attributes$href(href)
+								]),
+							_List_fromArray(
+								[
+									$selm$html$Html$text(label)
+								])),
+						acc));
+			}
+		}
+	});
+var $author$project$Markdown$takeInlineImage = F2(
+	function (afterBang, acc) {
+		var afterOpen = A2($selm$core$String$dropLeft, 2, afterBang);
+		var _v2 = $selm$core$List$head(
+			A2($selm$core$String$indexes, '](', afterOpen));
+		if (_v2.$ === 'Nothing') {
+			return A2(
+				$selm$core$List$cons,
+				$selm$html$Html$text('![' + afterOpen),
+				acc);
+		} else {
+			var altEnd = _v2.a;
+			var afterAlt = A2($selm$core$String$dropLeft, altEnd + 2, afterOpen);
+			var alt = A2($selm$core$String$left, altEnd, afterOpen);
+			var _v3 = $selm$core$List$head(
+				A2($selm$core$String$indexes, ')', afterAlt));
+			if (_v3.$ === 'Nothing') {
+				return A2(
+					$selm$core$List$cons,
+					$selm$html$Html$text('![' + afterOpen),
+					acc);
+			} else {
+				var srcEnd = _v3.a;
+				var rest = A2($selm$core$String$dropLeft, srcEnd + 1, afterAlt);
+				var src = A2($selm$core$String$left, srcEnd, afterAlt);
+				return A2(
+					$author$project$Markdown$inlineHelp,
+					rest,
+					A2(
+						$selm$core$List$cons,
+						A2(
+							$selm$html$Html$img,
+							_List_fromArray(
+								[
+									$selm$html$Html$Attributes$src(src),
+									$selm$html$Html$Attributes$alt(alt)
+								]),
+							_List_Nil),
+						acc));
+			}
+		}
+	});
+var $author$project$Markdown$takeInlineItalic = F3(
+	function (delim, afterOpen, acc) {
+		var body = A2($selm$core$String$dropLeft, 1, afterOpen);
+		var _v1 = $selm$core$List$head(
+			A2(
+				$selm$core$List$filter,
+				A2($author$project$Markdown$validClose, delim, body),
+				A2($selm$core$String$indexes, delim, body)));
+		if (_v1.$ === 'Nothing') {
+			return A2(
+				$author$project$Markdown$inlineHelp,
+				body,
+				A2(
+					$selm$core$List$cons,
+					$selm$html$Html$text(delim),
+					acc));
+		} else {
+			var end = _v1.a;
+			return A2(
+				$author$project$Markdown$inlineHelp,
+				A2($selm$core$String$dropLeft, end + 1, body),
+				A2(
+					$selm$core$List$cons,
+					A2(
+						$selm$html$Html$em,
+						_List_Nil,
+						$author$project$Markdown$inline(
+							A2($selm$core$String$left, end, body))),
+					acc));
+		}
+	});
+var $author$project$Markdown$takeInlineStrike = F2(
+	function (afterOpen, acc) {
+		return A4(
+			$author$project$Markdown$takeInlineWrapped,
+			'~~',
+			function (kids) {
+				return A2($selm$html$Html$del, _List_Nil, kids);
+			},
+			afterOpen,
+			acc);
+	});
+var $author$project$Markdown$takeInlineWrapped = F4(
+	function (delim, wrap, afterOpen, acc) {
+		var body = A2(
+			$selm$core$String$dropLeft,
+			$selm$core$String$length(delim),
+			afterOpen);
+		var _v0 = $selm$core$List$head(
+			A2($selm$core$String$indexes, delim, body));
+		if (_v0.$ === 'Nothing') {
+			return A2(
+				$author$project$Markdown$inlineHelp,
+				body,
+				A2(
+					$selm$core$List$cons,
+					$selm$html$Html$text(delim),
+					acc));
+		} else {
+			var end = _v0.a;
+			var inner = A2($selm$core$String$left, end, body);
+			var rest = A2(
+				$selm$core$String$dropLeft,
+				end + $selm$core$String$length(delim),
+				body);
+			return A2(
+				$author$project$Markdown$inlineHelp,
+				rest,
+				A2(
+					$selm$core$List$cons,
+					wrap(
+						$author$project$Markdown$inline(inner)),
+					acc));
+		}
+	});
+var $author$project$Markdown$isQuote = function (trimmed) {
+	return A2($selm$core$String$startsWith, '>', trimmed);
+};
+var $selm$core$List$any = F2(
+	function (isOkay, list) {
+		any:
+		while (true) {
+			if (!list.b) {
+				return false;
+			} else {
+				var x = list.a;
+				var xs = list.b;
+				if (isOkay(x)) {
+					return true;
+				} else {
+					var $temp$isOkay = isOkay,
+						$temp$list = xs;
+					isOkay = $temp$isOkay;
+					list = $temp$list;
+					continue any;
+				}
+			}
+		}
+	});
+var $selm$core$Basics$composeL = F3(
+	function (g, f, x) {
+		return g(
+			f(x));
+	});
+var $selm$core$List$all = F2(
+	function (isOkay, list) {
+		return !A2(
+			$selm$core$List$any,
+			A2($selm$core$Basics$composeL, $selm$core$Basics$not, isOkay),
+			list);
+	});
+var $author$project$Markdown$isOrderedItem = function (trimmed) {
+	var _v0 = A2($selm$core$String$indexes, '. ', trimmed);
+	if (_v0.b) {
+		var i = _v0.a;
+		var prefix = A2($selm$core$String$left, i, trimmed);
+		return (prefix !== '') && A2(
+			$selm$core$List$all,
+			$selm$core$Char$isDigit,
+			$selm$core$String$toList(prefix));
+	} else {
+		return false;
+	}
+};
+var $author$project$Markdown$isUnorderedItem = function (trimmed) {
+	return A2($selm$core$String$startsWith, '* ', trimmed) || A2($selm$core$String$startsWith, '- ', trimmed);
+};
+var $author$project$Markdown$isListItem = F2(
+	function (trimmed, ordered) {
+		return ordered ? $author$project$Markdown$isOrderedItem(trimmed) : $author$project$Markdown$isUnorderedItem(trimmed);
+	});
+var $author$project$Markdown$listItemText = function (trimmed) {
+	if (A2($selm$core$String$startsWith, '* ', trimmed) || A2($selm$core$String$startsWith, '- ', trimmed)) {
+		return A2($selm$core$String$dropLeft, 2, trimmed);
+	} else {
+		var _v0 = A2($selm$core$String$indexes, '. ', trimmed);
+		if (_v0.b) {
+			var i = _v0.a;
+			return A2($selm$core$String$dropLeft, i + 2, trimmed);
+		} else {
+			return trimmed;
+		}
+	}
+};
+var $author$project$Markdown$peekNonBlank = function (lines) {
+	peekNonBlank:
+	while (true) {
+		if (!lines.b) {
+			return $selm$core$Maybe$Nothing;
+		} else {
+			var line = lines.a;
+			var rest = lines.b;
+			var trimmed = $selm$core$String$trim(line);
+			if (trimmed === '') {
+				var $temp$lines = rest;
+				lines = $temp$lines;
+				continue peekNonBlank;
+			} else {
+				return $selm$core$Maybe$Just(trimmed);
+			}
+		}
+	}
+};
+var $author$project$Markdown$isFence = function (trimmed) {
+	return _Utils_eq(trimmed, $author$project$Markdown$fence) || A2($selm$core$String$startsWith, $author$project$Markdown$fence, trimmed);
+};
+var $selm$html$Html$pre = _VirtualDom_node('pre');
+var $selm$core$List$map = F2(
+	function (f, xs) {
+		return A3(
+			$selm$core$List$foldr,
+			F2(
+				function (x, acc) {
+					return A2(
+						$selm$core$List$cons,
+						f(x),
+						acc);
+				}),
+			_List_Nil,
+			xs);
+	});
+var $selm$html$Html$span = _VirtualDom_node('span');
+var $author$project$Highlight$render = function (token) {
+	var text = token.text;
+	var _v0 = token.kind;
+	switch (_v0.$) {
+		case 'Plain':
+			return $selm$html$Html$text(text);
+		case 'Keyword':
+			return A2(
+				$selm$html$Html$span,
+				_List_fromArray(
+					[
+						$selm$html$Html$Attributes$class('tok-kw')
+					]),
+				_List_fromArray(
+					[
+						$selm$html$Html$text(text)
+					]));
+		case 'TypeName':
+			return A2(
+				$selm$html$Html$span,
+				_List_fromArray(
+					[
+						$selm$html$Html$Attributes$class('tok-type')
+					]),
+				_List_fromArray(
+					[
+						$selm$html$Html$text(text)
+					]));
+		case 'Ident':
+			return A2(
+				$selm$html$Html$span,
+				_List_fromArray(
+					[
+						$selm$html$Html$Attributes$class('tok-ident')
+					]),
+				_List_fromArray(
+					[
+						$selm$html$Html$text(text)
+					]));
+		case 'StringLit':
+			return A2(
+				$selm$html$Html$span,
+				_List_fromArray(
+					[
+						$selm$html$Html$Attributes$class('tok-str')
+					]),
+				_List_fromArray(
+					[
+						$selm$html$Html$text(text)
+					]));
+		case 'Number':
+			return A2(
+				$selm$html$Html$span,
+				_List_fromArray(
+					[
+						$selm$html$Html$Attributes$class('tok-num')
+					]),
+				_List_fromArray(
+					[
+						$selm$html$Html$text(text)
+					]));
+		case 'Comment':
+			return A2(
+				$selm$html$Html$span,
+				_List_fromArray(
+					[
+						$selm$html$Html$Attributes$class('tok-com')
+					]),
+				_List_fromArray(
+					[
+						$selm$html$Html$text(text)
+					]));
+		case 'Operator':
+			return A2(
+				$selm$html$Html$span,
+				_List_fromArray(
+					[
+						$selm$html$Html$Attributes$class('tok-op')
+					]),
+				_List_fromArray(
+					[
+						$selm$html$Html$text(text)
+					]));
+		default:
+			return A2(
+				$selm$html$Html$span,
+				_List_fromArray(
+					[
+						$selm$html$Html$Attributes$class('tok-punct')
+					]),
+				_List_fromArray(
+					[
+						$selm$html$Html$text(text)
+					]));
+	}
+};
+var $author$project$Highlight$Plain = {$: 'Plain'};
+var $author$project$Highlight$Punct = {$: 'Punct'};
+var $author$project$Highlight$Number = {$: 'Number'};
+var $author$project$Highlight$Comment = {$: 'Comment'};
+var $selm$core$String$contains = _String_contains;
+var $author$project$Highlight$isDigit = function (ch) {
+	return A2($selm$core$String$contains, ch, '0123456789');
+};
+var $selm$core$String$isEmpty = function (string) {
+	return string === '';
+};
+var $author$project$Highlight$isSpace = function (ch) {
+	return (ch === ' ') || ((ch === '\u0009') || ((ch === '\u000A') || (ch === '\u000D')));
+};
+var $author$project$Highlight$Operator = {$: 'Operator'};
+var $selm$core$String$append = _String_append;
+var $author$project$Highlight$takeUntilNewline = F2(
+	function (acc, source) {
+		takeUntilNewline:
+		while (true) {
+			var ch = A2($selm$core$String$left, 1, source);
+			if ($selm$core$String$isEmpty(source)) {
+				return {rest: source, text: acc};
+			} else {
+				if ((ch === '\u000A') || (ch === '\u000D')) {
+					return {rest: source, text: acc};
+				} else {
+					var $temp$acc = A2($selm$core$String$append, acc, ch),
+						$temp$source = A2($selm$core$String$dropLeft, 1, source);
+					acc = $temp$acc;
+					source = $temp$source;
+					continue takeUntilNewline;
+				}
+			}
+		}
+	});
+var $author$project$Highlight$takeLine = function (source) {
+	return A2($author$project$Highlight$takeUntilNewline, '', source);
+};
+var $author$project$Highlight$StringLit = {$: 'StringLit'};
+var $author$project$Highlight$Ident = {$: 'Ident'};
+var $author$project$Highlight$Keyword = {$: 'Keyword'};
+var $author$project$Highlight$TypeName = {$: 'TypeName'};
+var $selm$core$List$member = F2(
+	function (x, xs) {
+		return A2(
+			$selm$core$List$any,
+			function (a) {
+				return _Utils_eq(a, x);
+			},
+			xs);
+	});
+var $author$project$Highlight$isKeyword = function (name) {
+	return A2(
+		$selm$core$List$member,
+		name,
+		_List_fromArray(
+			['alias', 'as', 'case', 'database', 'else', 'elixir', 'erlang', 'exposing', 'if', 'import', 'in', 'let', 'migration', 'module', 'of', 'port', 'then', 'type']));
+};
+var $author$project$Highlight$isUpper = function (ch) {
+	return A2($selm$core$String$contains, ch, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ');
+};
+var $author$project$Highlight$startsUpper = function (name) {
+	return $author$project$Highlight$isUpper(
+		A2($selm$core$String$left, 1, name));
+};
+var $author$project$Highlight$identKind = function (name) {
+	return $author$project$Highlight$isKeyword(name) ? $author$project$Highlight$Keyword : ($author$project$Highlight$startsUpper(name) ? $author$project$Highlight$TypeName : $author$project$Highlight$Ident);
+};
+var $author$project$Highlight$isLower = function (ch) {
+	return A2($selm$core$String$contains, ch, 'abcdefghijklmnopqrstuvwxyz');
+};
+var $author$project$Highlight$isLetter = function (ch) {
+	return $author$project$Highlight$isLower(ch) || $author$project$Highlight$isUpper(ch);
+};
+var $author$project$Highlight$isIdentCont = function (ch) {
+	return $author$project$Highlight$isLetter(ch) || ($author$project$Highlight$isDigit(ch) || (ch === '_'));
+};
+var $author$project$Highlight$takeIdentHelp = F2(
+	function (acc, source) {
+		takeIdentHelp:
+		while (true) {
+			var ch = A2($selm$core$String$left, 1, source);
+			if ($selm$core$String$isEmpty(source)) {
+				return {rest: source, text: acc};
+			} else {
+				if ($author$project$Highlight$isIdentCont(ch)) {
+					var $temp$acc = A2($selm$core$String$append, acc, ch),
+						$temp$source = A2($selm$core$String$dropLeft, 1, source);
+					acc = $temp$acc;
+					source = $temp$source;
+					continue takeIdentHelp;
+				} else {
+					return {rest: source, text: acc};
+				}
+			}
+		}
+	});
+var $author$project$Highlight$takeIdent = function (source) {
+	return A2($author$project$Highlight$takeIdentHelp, '', source);
+};
+var $author$project$Highlight$isNumberCont = function (ch) {
+	return $author$project$Highlight$isDigit(ch) || ((ch === '.') || (ch === '_'));
+};
+var $author$project$Highlight$takeNumberHelp = F2(
+	function (acc, source) {
+		takeNumberHelp:
+		while (true) {
+			var ch = A2($selm$core$String$left, 1, source);
+			if ($selm$core$String$isEmpty(source)) {
+				return {rest: source, text: acc};
+			} else {
+				if ($author$project$Highlight$isNumberCont(ch)) {
+					var $temp$acc = A2($selm$core$String$append, acc, ch),
+						$temp$source = A2($selm$core$String$dropLeft, 1, source);
+					acc = $temp$acc;
+					source = $temp$source;
+					continue takeNumberHelp;
+				} else {
+					return {rest: source, text: acc};
+				}
+			}
+		}
+	});
+var $author$project$Highlight$takeNumber = function (source) {
+	return A2($author$project$Highlight$takeNumberHelp, '', source);
+};
+var $author$project$Highlight$takeSpacesHelp = F2(
+	function (acc, source) {
+		takeSpacesHelp:
+		while (true) {
+			var ch = A2($selm$core$String$left, 1, source);
+			if ($selm$core$String$isEmpty(source)) {
+				return {rest: source, text: acc};
+			} else {
+				if ($author$project$Highlight$isSpace(ch)) {
+					var $temp$acc = A2($selm$core$String$append, acc, ch),
+						$temp$source = A2($selm$core$String$dropLeft, 1, source);
+					acc = $temp$acc;
+					source = $temp$source;
+					continue takeSpacesHelp;
+				} else {
+					return {rest: source, text: acc};
+				}
+			}
+		}
+	});
+var $author$project$Highlight$takeSpaces = function (source) {
+	return A2($author$project$Highlight$takeSpacesHelp, '', source);
+};
+var $author$project$Highlight$takeStringBody = F2(
+	function (acc, source) {
+		takeStringBody:
+		while (true) {
+			if ($selm$core$String$isEmpty(source)) {
+				return {rest: '', text: acc};
+			} else {
+				if (A2($selm$core$String$startsWith, '\u0022', source)) {
+					return {
+						rest: A2($selm$core$String$dropLeft, 1, source),
+						text: A2($selm$core$String$append, acc, '\u0022')
+					};
+				} else {
+					if (A2($selm$core$String$startsWith, '\u005C', source)) {
+						var escape = A2($selm$core$String$left, 2, source);
+						if ($selm$core$String$length(escape) === 2) {
+							var $temp$acc = A2($selm$core$String$append, acc, escape),
+								$temp$source = A2($selm$core$String$dropLeft, 2, source);
+							acc = $temp$acc;
+							source = $temp$source;
+							continue takeStringBody;
+						} else {
+							return {
+								rest: '',
+								text: A2($selm$core$String$append, acc, escape)
+							};
+						}
+					} else {
+						var $temp$acc = A2(
+							$selm$core$String$append,
+							acc,
+							A2($selm$core$String$left, 1, source)),
+							$temp$source = A2($selm$core$String$dropLeft, 1, source);
+						acc = $temp$acc;
+						source = $temp$source;
+						continue takeStringBody;
+					}
+				}
+			}
+		}
+	});
+var $author$project$Highlight$takeString = function (source) {
+	return A2(
+		$author$project$Highlight$takeStringBody,
+		'\u0022',
+		A2($selm$core$String$dropLeft, 1, source));
+};
+var $author$project$Highlight$takeCharLit = function (source) {
+	return A2($selm$core$String$startsWith, '\u0027\u005C', source) ? {
+		rest: A2($selm$core$String$dropLeft, 4, source),
+		text: A2($selm$core$String$left, 4, source)
+	} : {
+		rest: A2($selm$core$String$dropLeft, 3, source),
+		text: A2($selm$core$String$left, 3, source)
+	};
+};
+var $author$project$Highlight$isIdentStart = function (ch) {
+	return $author$project$Highlight$isLetter(ch) || (ch === '_');
+};
+var $selm$core$List$drop = F2(
+	function (n, list) {
+		drop:
+		while (true) {
+			if (n <= 0) {
+				return list;
+			} else {
+				if (!list.b) {
+					return list;
+				} else {
+					var x = list.a;
+					var xs = list.b;
+					var $temp$n = n - 1,
+						$temp$list = xs;
+					n = $temp$n;
+					list = $temp$list;
+					continue drop;
+				}
+			}
+		}
+	});
+var $author$project$Highlight$longestPrefix = F2(
+	function (source, ops) {
+		longestPrefix:
+		while (true) {
+			var _v0 = $selm$core$List$head(ops);
+			if (_v0.$ === 'Nothing') {
+				return $selm$core$Maybe$Nothing;
+			} else {
+				var op = _v0.a;
+				if (A2($selm$core$String$startsWith, op, source)) {
+					return $selm$core$Maybe$Just(
+						{
+							rest: A2(
+								$selm$core$String$dropLeft,
+								$selm$core$String$length(op),
+								source),
+							text: op
+						});
+				} else {
+					var $temp$source = source,
+						$temp$ops = A2($selm$core$List$drop, 1, ops);
+					source = $temp$source;
+					ops = $temp$ops;
+					continue longestPrefix;
+				}
+			}
+		}
+	});
+var $author$project$Highlight$takeOperator = function (source) {
+	return A2(
+		$author$project$Highlight$longestPrefix,
+		source,
+		_List_fromArray(
+			[':=', '->', '<-', '|>', '<|', '>>', '<<', '::', '++', '==', '/=', '<=', '>=', '&&', '||', '//', '\u005C', '|', '=', ':', '+', '-', '*', '/', '^', '<', '>', '.']));
+};
+var $author$project$Highlight$takeBlockCommentBody = F2(
+	function (source, depth) {
+		if ($selm$core$String$isEmpty(source)) {
+			return {rest: '', text: ''};
+		} else {
+			if (A2($selm$core$String$startsWith, '-}', source)) {
+				if (depth === 1) {
+					return {
+						rest: A2($selm$core$String$dropLeft, 2, source),
+						text: '-}'
+					};
+				} else {
+					var scan = A2(
+						$author$project$Highlight$takeBlockCommentBody,
+						A2($selm$core$String$dropLeft, 2, source),
+						depth - 1);
+					return {
+						rest: scan.rest,
+						text: A2($selm$core$String$append, '-}', scan.text)
+					};
+				}
+			} else {
+				if (A2($selm$core$String$startsWith, '{-', source)) {
+					var scan = A2(
+						$author$project$Highlight$takeBlockCommentBody,
+						A2($selm$core$String$dropLeft, 2, source),
+						depth + 1);
+					return {
+						rest: scan.rest,
+						text: A2($selm$core$String$append, '{-', scan.text)
+					};
+				} else {
+					var scan = A2(
+						$author$project$Highlight$takeBlockCommentBody,
+						A2($selm$core$String$dropLeft, 1, source),
+						depth);
+					var ch = A2($selm$core$String$left, 1, source);
+					return {
+						rest: scan.rest,
+						text: A2($selm$core$String$append, ch, scan.text)
+					};
+				}
+			}
+		}
+	});
+var $author$project$Highlight$takeBlockComment = function (source) {
+	var scan = A2(
+		$author$project$Highlight$takeBlockCommentBody,
+		A2($selm$core$String$dropLeft, 2, source),
+		1);
+	return {
+		rest: scan.rest,
+		text: A2($selm$core$String$append, '{-', scan.text)
+	};
+};
+var $author$project$Highlight$tokenize = F2(
+	function (source, acc) {
+		tokenize:
+		while (true) {
+			if ($selm$core$String$isEmpty(source)) {
+				return $selm$core$List$reverse(acc);
+			} else {
+				if (A2($selm$core$String$startsWith, '--', source)) {
+					var scan = $author$project$Highlight$takeLine(source);
+					var $temp$source = scan.rest,
+						$temp$acc = A2(
+						$selm$core$List$cons,
+						{kind: $author$project$Highlight$Comment, text: scan.text},
+						acc);
+					source = $temp$source;
+					acc = $temp$acc;
+					continue tokenize;
+				} else {
+					if (A2($selm$core$String$startsWith, '#', source)) {
+						var scan = $author$project$Highlight$takeLine(source);
+						var $temp$source = scan.rest,
+							$temp$acc = A2(
+							$selm$core$List$cons,
+							{kind: $author$project$Highlight$Comment, text: scan.text},
+							acc);
+						source = $temp$source;
+						acc = $temp$acc;
+						continue tokenize;
+					} else {
+						if (A2($selm$core$String$startsWith, '{-', source)) {
+							var scan = $author$project$Highlight$takeBlockComment(source);
+							var $temp$source = scan.rest,
+								$temp$acc = A2(
+								$selm$core$List$cons,
+								{kind: $author$project$Highlight$Comment, text: scan.text},
+								acc);
+							source = $temp$source;
+							acc = $temp$acc;
+							continue tokenize;
+						} else {
+							if (A2($selm$core$String$startsWith, '\u0022', source)) {
+								var scan = $author$project$Highlight$takeString(source);
+								var $temp$source = scan.rest,
+									$temp$acc = A2(
+									$selm$core$List$cons,
+									{kind: $author$project$Highlight$StringLit, text: scan.text},
+									acc);
+								source = $temp$source;
+								acc = $temp$acc;
+								continue tokenize;
+							} else {
+								if (A2($selm$core$String$startsWith, '\u0027', source)) {
+									var scan = $author$project$Highlight$takeCharLit(source);
+									var $temp$source = scan.rest,
+										$temp$acc = A2(
+										$selm$core$List$cons,
+										{kind: $author$project$Highlight$StringLit, text: scan.text},
+										acc);
+									source = $temp$source;
+									acc = $temp$acc;
+									continue tokenize;
+								} else {
+									var rest = A2($selm$core$String$dropLeft, 1, source);
+									var ch = A2($selm$core$String$left, 1, source);
+									if ($author$project$Highlight$isSpace(ch)) {
+										var scan = $author$project$Highlight$takeSpaces(source);
+										var $temp$source = scan.rest,
+											$temp$acc = A2(
+											$selm$core$List$cons,
+											{kind: $author$project$Highlight$Plain, text: scan.text},
+											acc);
+										source = $temp$source;
+										acc = $temp$acc;
+										continue tokenize;
+									} else {
+										if ($author$project$Highlight$isIdentStart(ch)) {
+											var scan = $author$project$Highlight$takeIdent(source);
+											var $temp$source = scan.rest,
+												$temp$acc = A2(
+												$selm$core$List$cons,
+												{
+													kind: $author$project$Highlight$identKind(scan.text),
+													text: scan.text
+												},
+												acc);
+											source = $temp$source;
+											acc = $temp$acc;
+											continue tokenize;
+										} else {
+											if ($author$project$Highlight$isDigit(ch)) {
+												var scan = $author$project$Highlight$takeNumber(source);
+												var $temp$source = scan.rest,
+													$temp$acc = A2(
+													$selm$core$List$cons,
+													{kind: $author$project$Highlight$Number, text: scan.text},
+													acc);
+												source = $temp$source;
+												acc = $temp$acc;
+												continue tokenize;
+											} else {
+												var _v0 = $author$project$Highlight$takeOperator(source);
+												if (_v0.$ === 'Just') {
+													var scan = _v0.a;
+													var $temp$source = scan.rest,
+														$temp$acc = A2(
+														$selm$core$List$cons,
+														{kind: $author$project$Highlight$Operator, text: scan.text},
+														acc);
+													source = $temp$source;
+													acc = $temp$acc;
+													continue tokenize;
+												} else {
+													var $temp$source = rest,
+														$temp$acc = A2(
+														$selm$core$List$cons,
+														{kind: $author$project$Highlight$Punct, text: ch},
+														acc);
+													source = $temp$source;
+													acc = $temp$acc;
+													continue tokenize;
+												}
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	});
+var $author$project$Highlight$selm = function (source) {
+	return A2(
+		$selm$core$List$map,
+		$author$project$Highlight$render,
+		A2($author$project$Highlight$tokenize, source, _List_Nil));
+};
+var $selm$core$String$toLower = _String_toLower;
+var $author$project$Markdown$highlightLang = F2(
+	function (lang, source) {
+		var normalized = $selm$core$String$toLower(lang);
+		return ((normalized === 'selm') || (normalized === 'elm')) ? $author$project$Highlight$selm(source) : _List_fromArray(
+			[
+				$selm$html$Html$text(source)
+			]);
+	});
+var $author$project$Markdown$codeBlock = F2(
+	function (lang, source) {
+		return A2(
+			$selm$html$Html$pre,
+			_List_fromArray(
+				[
+					$selm$html$Html$Attributes$class('code-block')
+				]),
+			_List_fromArray(
+				[
+					A2(
+					$selm$html$Html$code,
+					_List_Nil,
+					A2($author$project$Markdown$highlightLang, lang, source))
+				]));
+	});
+var $selm$core$String$words = _String_words;
+var $author$project$Markdown$fenceLang = function (trimmed) {
+	var _v0 = $selm$core$String$words(
+		$selm$core$String$trim(
+			A2(
+				$selm$core$String$dropLeft,
+				$selm$core$String$length($author$project$Markdown$fence),
+				trimmed)));
+	if (_v0.b) {
+		var first = _v0.a;
+		return first;
+	} else {
+		return '';
+	}
+};
+var $author$project$Markdown$takeFence = F2(
+	function (lines, acc) {
+		takeFence:
+		while (true) {
+			if (!lines.b) {
+				return {
+					code: A2(
+						$selm$core$String$join,
+						'\u000A',
+						$selm$core$List$reverse(acc)),
+					rest: _List_Nil
+				};
+			} else {
+				var line = lines.a;
+				var rest = lines.b;
+				var trimmed = $selm$core$String$trim(line);
+				if (_Utils_eq(trimmed, $author$project$Markdown$fence) || A2($selm$core$String$startsWith, $author$project$Markdown$fence, trimmed)) {
+					return {
+						code: A2(
+							$selm$core$String$join,
+							'\u000A',
+							$selm$core$List$reverse(acc)),
+						rest: rest
+					};
+				} else {
+					var $temp$lines = rest,
+						$temp$acc = A2($selm$core$List$cons, line, acc);
+					lines = $temp$lines;
+					acc = $temp$acc;
+					continue takeFence;
+				}
+			}
+		}
+	});
+var $author$project$Markdown$takeListItemBody = F2(
+	function (lines, contentAcc) {
+		takeListItemBody:
+		while (true) {
+			if (!lines.b) {
+				return {rest: _List_Nil, content: contentAcc};
+			} else {
+				var line = lines.a;
+				var rest = lines.b;
+				var trimmed = $selm$core$String$trim(line);
+				if (trimmed === '') {
+					var _v1 = $author$project$Markdown$peekNonBlank(rest);
+					if (_v1.$ === 'Just') {
+						var next = _v1.a;
+						if ($author$project$Markdown$isFence(next)) {
+							var $temp$lines = rest,
+								$temp$contentAcc = contentAcc;
+							lines = $temp$lines;
+							contentAcc = $temp$contentAcc;
+							continue takeListItemBody;
+						} else {
+							return {rest: lines, content: contentAcc};
+						}
+					} else {
+						return {rest: rest, content: contentAcc};
+					}
+				} else {
+					if ($author$project$Markdown$isFence(trimmed)) {
+						var taken = A2($author$project$Markdown$takeFence, rest, _List_Nil);
+						var $temp$lines = taken.rest,
+							$temp$contentAcc = A2(
+							$selm$core$List$cons,
+							A2(
+								$author$project$Markdown$codeBlock,
+								$author$project$Markdown$fenceLang(trimmed),
+								taken.code),
+							contentAcc);
+						lines = $temp$lines;
+						contentAcc = $temp$contentAcc;
+						continue takeListItemBody;
+					} else {
+						return {rest: lines, content: contentAcc};
+					}
+				}
+			}
+		}
+	});
+var $author$project$Markdown$takeList = F3(
+	function (lines, ordered, acc) {
+		takeList:
+		while (true) {
+			if (!lines.b) {
+				return {rest: _List_Nil, items: acc};
+			} else {
+				var line = lines.a;
+				var rest = lines.b;
+				var trimmed = $selm$core$String$trim(line);
+				if (A2($author$project$Markdown$isListItem, trimmed, ordered)) {
+					var taken = A2($author$project$Markdown$takeListItemBody, rest, _List_Nil);
+					var $temp$lines = taken.rest,
+						$temp$ordered = ordered,
+						$temp$acc = A2(
+						$selm$core$List$cons,
+						A2(
+							$selm$html$Html$li,
+							_List_Nil,
+							_Utils_ap(
+								$author$project$Markdown$inline(
+									$author$project$Markdown$listItemText(trimmed)),
+								$selm$core$List$reverse(taken.content))),
+						acc);
+					lines = $temp$lines;
+					ordered = $temp$ordered;
+					acc = $temp$acc;
+					continue takeList;
+				} else {
+					if (trimmed === '') {
+						var _v1 = $author$project$Markdown$peekNonBlank(rest);
+						if (_v1.$ === 'Just') {
+							var next = _v1.a;
+							if (A2($author$project$Markdown$isListItem, next, ordered)) {
+								var $temp$lines = rest,
+									$temp$ordered = ordered,
+									$temp$acc = acc;
+								lines = $temp$lines;
+								ordered = $temp$ordered;
+								acc = $temp$acc;
+								continue takeList;
+							} else {
+								return {rest: rest, items: acc};
+							}
+						} else {
+							return {rest: rest, items: acc};
+						}
+					} else {
+						return {rest: lines, items: acc};
+					}
+				}
+			}
+		}
+	});
+var $author$project$Markdown$takeQuote = F2(
+	function (lines, acc) {
+		takeQuote:
+		while (true) {
+			if (!lines.b) {
+				return {
+					rest: _List_Nil,
+					lines: $selm$core$List$reverse(acc)
+				};
+			} else {
+				var line = lines.a;
+				var rest = lines.b;
+				var trimmed = $selm$core$String$trim(line);
+				if ($author$project$Markdown$isQuote(trimmed)) {
+					var $temp$lines = rest,
+						$temp$acc = A2(
+						$selm$core$List$cons,
+						$selm$core$String$trim(
+							A2($selm$core$String$dropLeft, 1, trimmed)),
+						acc);
+					lines = $temp$lines;
+					acc = $temp$acc;
+					continue takeQuote;
+				} else {
+					return {
+						rest: lines,
+						lines: $selm$core$List$reverse(acc)
+					};
+				}
+			}
+		}
+	});
+var $selm$html$Html$blockquote = _VirtualDom_node('blockquote');
+var $selm$html$Html$h2 = _VirtualDom_node('h2');
+var $selm$html$Html$h3 = _VirtualDom_node('h3');
+var $selm$html$Html$h4 = _VirtualDom_node('h4');
+var $author$project$Markdown$headingText = function (trimmed) {
+	return A2($selm$core$String$startsWith, '#### ', trimmed) ? A2($selm$core$String$dropLeft, 5, trimmed) : (A2($selm$core$String$startsWith, '### ', trimmed) ? A2($selm$core$String$dropLeft, 4, trimmed) : (A2($selm$core$String$startsWith, '## ', trimmed) ? A2($selm$core$String$dropLeft, 3, trimmed) : (A2($selm$core$String$startsWith, '# ', trimmed) ? A2($selm$core$String$dropLeft, 2, trimmed) : trimmed)));
+};
+var $author$project$Markdown$headingLevel = function (trimmed) {
+	return A2($selm$core$String$startsWith, '#### ', trimmed) ? 4 : (A2($selm$core$String$startsWith, '### ', trimmed) ? 3 : (A2($selm$core$String$startsWith, '## ', trimmed) ? 2 : 1));
+};
+var $author$project$Markdown$headingHtml = function (trimmed) {
+	var level = $author$project$Markdown$headingLevel(trimmed);
+	var kids = $author$project$Markdown$inline(
+		$author$project$Markdown$headingText(trimmed));
+	return (level === 1) ? A2($selm$html$Html$h1, _List_Nil, kids) : ((level === 2) ? A2($selm$html$Html$h2, _List_Nil, kids) : ((level === 3) ? A2($selm$html$Html$h3, _List_Nil, kids) : A2($selm$html$Html$h4, _List_Nil, kids)));
+};
+var $author$project$Markdown$isAtxHeading = function (trimmed) {
+	return A2($selm$core$String$startsWith, '# ', trimmed) || (A2($selm$core$String$startsWith, '## ', trimmed) || (A2($selm$core$String$startsWith, '### ', trimmed) || A2($selm$core$String$startsWith, '#### ', trimmed)));
+};
+var $author$project$Markdown$takeParagraph = F2(
+	function (lines, acc) {
+		takeParagraph:
+		while (true) {
+			if (!lines.b) {
+				return {
+					rest: _List_Nil,
+					text: A2(
+						$selm$core$String$join,
+						' ',
+						$selm$core$List$reverse(acc))
+				};
+			} else {
+				var line = lines.a;
+				var rest = lines.b;
+				var trimmed = $selm$core$String$trim(line);
+				if ((trimmed === '') || (_Utils_eq(trimmed, $author$project$Markdown$fence) || (A2($selm$core$String$startsWith, $author$project$Markdown$fence, trimmed) || ($author$project$Markdown$isAtxHeading(trimmed) || ($author$project$Markdown$isQuote(trimmed) || ($author$project$Markdown$isUnorderedItem(trimmed) || $author$project$Markdown$isOrderedItem(trimmed))))))) {
+					return {
+						rest: lines,
+						text: A2(
+							$selm$core$String$join,
+							' ',
+							$selm$core$List$reverse(acc))
+					};
+				} else {
+					var $temp$lines = rest,
+						$temp$acc = A2($selm$core$List$cons, line, acc);
+					lines = $temp$lines;
+					acc = $temp$acc;
+					continue takeParagraph;
+				}
+			}
+		}
+	});
+var $author$project$Markdown$blocks = F2(
+	function (lines, acc) {
+		blocks:
+		while (true) {
+			if (!lines.b) {
+				return acc;
+			} else {
+				var line = lines.a;
+				var rest = lines.b;
+				var trimmed = $selm$core$String$trim(line);
+				if (_Utils_eq(trimmed, $author$project$Markdown$fence) || A2($selm$core$String$startsWith, $author$project$Markdown$fence, trimmed)) {
+					var taken = A2($author$project$Markdown$takeFence, rest, _List_Nil);
+					var $temp$lines = taken.rest,
+						$temp$acc = A2(
+						$selm$core$List$cons,
+						A2(
+							$author$project$Markdown$codeBlock,
+							$author$project$Markdown$fenceLang(trimmed),
+							taken.code),
+						acc);
+					lines = $temp$lines;
+					acc = $temp$acc;
+					continue blocks;
+				} else {
+					if ($author$project$Markdown$isAtxHeading(trimmed)) {
+						var $temp$lines = rest,
+							$temp$acc = A2(
+							$selm$core$List$cons,
+							$author$project$Markdown$headingHtml(trimmed),
+							acc);
+						lines = $temp$lines;
+						acc = $temp$acc;
+						continue blocks;
+					} else {
+						if ($author$project$Markdown$isQuote(trimmed)) {
+							var taken = A2($author$project$Markdown$takeQuote, lines, _List_Nil);
+							var $temp$lines = taken.rest,
+								$temp$acc = A2(
+								$selm$core$List$cons,
+								$author$project$Markdown$quoteHtml(taken.lines),
+								acc);
+							lines = $temp$lines;
+							acc = $temp$acc;
+							continue blocks;
+						} else {
+							if ($author$project$Markdown$isUnorderedItem(trimmed)) {
+								var taken = A3($author$project$Markdown$takeList, lines, false, _List_Nil);
+								var $temp$lines = taken.rest,
+									$temp$acc = A2(
+									$selm$core$List$cons,
+									A2(
+										$selm$html$Html$ul,
+										_List_Nil,
+										$selm$core$List$reverse(taken.items)),
+									acc);
+								lines = $temp$lines;
+								acc = $temp$acc;
+								continue blocks;
+							} else {
+								if ($author$project$Markdown$isOrderedItem(trimmed)) {
+									var taken = A3($author$project$Markdown$takeList, lines, true, _List_Nil);
+									var $temp$lines = taken.rest,
+										$temp$acc = A2(
+										$selm$core$List$cons,
+										A2(
+											$selm$html$Html$ol,
+											_List_Nil,
+											$selm$core$List$reverse(taken.items)),
+										acc);
+									lines = $temp$lines;
+									acc = $temp$acc;
+									continue blocks;
+								} else {
+									if (trimmed === '') {
+										var $temp$lines = rest,
+											$temp$acc = acc;
+										lines = $temp$lines;
+										acc = $temp$acc;
+										continue blocks;
+									} else {
+										var taken = A2($author$project$Markdown$takeParagraph, lines, _List_Nil);
+										var $temp$lines = taken.rest,
+											$temp$acc = A2(
+											$selm$core$List$cons,
+											A2(
+												$selm$html$Html$p,
+												_List_Nil,
+												$author$project$Markdown$inline(taken.text)),
+											acc);
+										lines = $temp$lines;
+										acc = $temp$acc;
+										continue blocks;
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	});
+var $author$project$Markdown$quoteHtml = function (quoteLines) {
+	return A2(
+		$selm$html$Html$blockquote,
+		_List_Nil,
+		$selm$core$List$reverse(
+			A2($author$project$Markdown$blocks, quoteLines, _List_Nil)));
+};
+var $author$project$Markdown$takeUntilClose = F2(
+	function (lines, acc) {
+		takeUntilClose:
+		while (true) {
+			if (!lines.b) {
+				return $selm$core$Maybe$Nothing;
+			} else {
+				var line = lines.a;
+				var rest = lines.b;
+				if ($selm$core$String$trim(line) === '---') {
+					return $selm$core$Maybe$Just(
+						A2(
+							$selm$core$String$join,
+							'\u000A',
+							$selm$core$List$reverse(acc)));
+				} else {
+					var $temp$lines = rest,
+						$temp$acc = A2($selm$core$List$cons, line, acc);
+					lines = $temp$lines;
+					acc = $temp$acc;
+					continue takeUntilClose;
+				}
+			}
+		}
+	});
+var $author$project$Markdown$frontmatter = function (raw) {
+	var lines = $selm$core$String$lines(raw);
+	if (lines.b) {
+		var first = lines.a;
+		var rest = lines.b;
+		return ($selm$core$String$trim(first) === '---') ? A2($author$project$Markdown$takeUntilClose, rest, _List_Nil) : $selm$core$Maybe$Nothing;
+	} else {
+		return $selm$core$Maybe$Nothing;
+	}
+};
+var $selm$core$String$trimLeft = _String_trimLeft;
+var $author$project$Markdown$dropUntilClose = function (lines) {
+	dropUntilClose:
+	while (true) {
+		if (!lines.b) {
+			return _List_Nil;
+		} else {
+			var line = lines.a;
+			var rest = lines.b;
+			if ($selm$core$String$trim(line) === '---') {
+				return rest;
+			} else {
+				var $temp$lines = rest;
+				lines = $temp$lines;
+				continue dropUntilClose;
+			}
+		}
+	}
+};
+var $author$project$Markdown$dropFrontmatter = function (raw) {
+	var lines = $selm$core$String$lines(raw);
+	if (lines.b) {
+		var first = lines.a;
+		var rest = lines.b;
+		return ($selm$core$String$trim(first) === '---') ? $selm$core$String$trimLeft(
+			A2(
+				$selm$core$String$join,
+				'\u000A',
+				$author$project$Markdown$dropUntilClose(rest))) : raw;
+	} else {
+		return raw;
+	}
+};
+var $author$project$Markdown$stripFrontmatter = function (raw) {
+	var _v0 = $author$project$Markdown$frontmatter(raw);
+	if (_v0.$ === 'Just') {
+		return $author$project$Markdown$dropFrontmatter(raw);
+	} else {
+		return raw;
+	}
+};
+var $author$project$Markdown$toHtml = function (source) {
+	return A2(
+		$selm$html$Html$div,
+		_List_fromArray(
+			[
+				$selm$html$Html$Attributes$class('md')
+			]),
+		$selm$core$List$reverse(
+			A2(
+				$author$project$Markdown$blocks,
+				$selm$core$String$lines(
+					$author$project$Markdown$stripFrontmatter(source)),
+				_List_Nil)));
+};
+var $author$project$OpenGraph$Article = {$: 'Article'};
+var $selm$html$Html$article = _VirtualDom_node('article');
+var $selm$core$String$toInt = _String_toInt;
+var $author$project$ArticlesData$monthName = function (month) {
+	var _v0 = $selm$core$String$toInt(month);
+	_v0$12:
+	while (true) {
+		if (_v0.$ === 'Just') {
+			switch (_v0.a) {
+				case 1:
+					return 'January';
+				case 2:
+					return 'February';
+				case 3:
+					return 'March';
+				case 4:
+					return 'April';
+				case 5:
+					return 'May';
+				case 6:
+					return 'June';
+				case 7:
+					return 'July';
+				case 8:
+					return 'August';
+				case 9:
+					return 'September';
+				case 10:
+					return 'October';
+				case 11:
+					return 'November';
+				case 12:
+					return 'December';
+				default:
+					break _v0$12;
+			}
+		} else {
+			break _v0$12;
+		}
+	}
+	return month;
+};
+var $author$project$ArticlesData$formatDate = function (date) {
+	var _v0 = A2($selm$core$String$split, '-', date);
+	if (((_v0.b && _v0.b.b) && _v0.b.b.b) && (!_v0.b.b.b.b)) {
+		var year = _v0.a;
+		var _v1 = _v0.b;
+		var month = _v1.a;
+		var _v2 = _v1.b;
+		var day = _v2.a;
+		var _v3 = $selm$core$String$toInt(day);
+		if (_v3.$ === 'Just') {
+			var d = _v3.a;
+			return $author$project$ArticlesData$monthName(month) + (' ' + ($selm$core$String$fromInt(d) + (', ' + year)));
+		} else {
+			return date;
+		}
+	} else {
+		return date;
+	}
+};
+var $selm$html$Html$Attributes$id = $selm$html$Html$Attributes$stringProperty('id');
+var $selm$html$Html$Attributes$for = $selm$html$Html$Attributes$stringProperty('htmlFor');
+var $selm$html$Html$form = _VirtualDom_node('form');
+var $selm$html$Html$input = _VirtualDom_node('input');
+var $selm$html$Html$label = _VirtualDom_node('label');
+var $selm$html$Html$Attributes$type_ = $selm$html$Html$Attributes$stringProperty('type');
+var $selm$html$Html$Attributes$action = function (uri) {
+	return A2(
+		$selm$html$Html$Attributes$stringProperty,
+		'action',
+		_VirtualDom_noJavaScriptUri(uri));
+};
+var $selm$html$Html$button = _VirtualDom_node('button');
+var $selm$html$Html$Attributes$method = $selm$html$Html$Attributes$stringProperty('method');
+var $selm$html$Html$section = _VirtualDom_node('section');
+var $selm$html$Html$textarea = _VirtualDom_node('textarea');
+var $author$project$Pages$Article$noticeView = function (notice) {
+	switch (notice.$) {
+		case 'NoNotice':
+			return $selm$html$Html$text('');
+		case 'Posted':
+			return A2(
+				$selm$html$Html$p,
+				_List_fromArray(
+					[
+						$selm$html$Html$Attributes$class('comments-status'),
+						A2($selm$html$Html$Attributes$attribute, 'data-state', 'ok')
+					]),
+				_List_fromArray(
+					[
+						$selm$html$Html$text('Thanks — your comment was posted.')
+					]));
+		case 'RateLimited':
+			return A2(
+				$selm$html$Html$p,
+				_List_fromArray(
+					[
+						$selm$html$Html$Attributes$class('comments-status'),
+						A2($selm$html$Html$Attributes$attribute, 'data-state', 'error')
+					]),
+				_List_fromArray(
+					[
+						$selm$html$Html$text('One comment per article per hour.')
+					]));
+		case 'BadRequest':
+			var message = notice.a;
+			return A2(
+				$selm$html$Html$p,
+				_List_fromArray(
+					[
+						$selm$html$Html$Attributes$class('comments-status'),
+						A2($selm$html$Html$Attributes$attribute, 'data-state', 'error')
+					]),
+				_List_fromArray(
+					[
+						$selm$html$Html$text(message)
+					]));
+		default:
+			var message = notice.a;
+			return A2(
+				$selm$html$Html$p,
+				_List_fromArray(
+					[
+						$selm$html$Html$Attributes$class('comments-status'),
+						A2($selm$html$Html$Attributes$attribute, 'data-state', 'error')
+					]),
+				_List_fromArray(
+					[
+						$selm$html$Html$text(message)
+					]));
+	}
+};
+var $author$project$Pages$Article$commentView = function (comment) {
+	return A2(
+		$selm$html$Html$article,
+		_List_fromArray(
+			[
+				$selm$html$Html$Attributes$class('comment')
+			]),
+		_List_fromArray(
+			[
+				A2(
+				$selm$html$Html$header,
+				_List_fromArray(
+					[
+						$selm$html$Html$Attributes$class('comment-meta')
+					]),
+				_List_fromArray(
+					[
+						A2(
+						$selm$html$Html$span,
+						_List_fromArray(
+							[
+								$selm$html$Html$Attributes$class('comment-author')
+							]),
+						_List_fromArray(
+							[
+								$selm$html$Html$text(comment.author)
+							])),
+						A3(
+						$selm$html$Html$node,
+						'time',
+						_List_fromArray(
+							[
+								A2($selm$html$Html$Attributes$attribute, 'datetime', comment.createdAt)
+							]),
+						_List_fromArray(
+							[
+								$selm$html$Html$text(comment.createdAt + ' UTC')
+							]))
+					])),
+				A2(
+				$selm$html$Html$p,
+				_List_fromArray(
+					[
+						$selm$html$Html$Attributes$class('comment-body')
+					]),
+				_List_fromArray(
+					[
+						$selm$html$Html$text(comment.body)
+					]))
+			]));
+};
+var $author$project$Pages$Article$commentsList = function (comments) {
+	return A2(
+		$selm$html$Html$div,
+		_List_fromArray(
+			[
+				$selm$html$Html$Attributes$class('comments-list')
+			]),
+		function () {
+			if (!comments.b) {
+				return _List_fromArray(
+					[
+						A2(
+						$selm$html$Html$p,
+						_List_fromArray(
+							[
+								$selm$html$Html$Attributes$class('comments-empty')
+							]),
+						_List_fromArray(
+							[
+								$selm$html$Html$text('No comments yet.')
+							]))
+					]);
+			} else {
+				return A2($selm$core$List$map, $author$project$Pages$Article$commentView, comments);
+			}
+		}());
+};
+var $author$project$Pages$Article$commentsSection = F3(
+	function (articleId, comments, notice) {
+		return A2(
+			$selm$html$Html$section,
+			_List_fromArray(
+				[
+					$selm$html$Html$Attributes$class('comments'),
+					$selm$html$Html$Attributes$id('comments')
+				]),
+			_List_fromArray(
+				[
+					A2(
+					$selm$html$Html$h2,
+					_List_Nil,
+					_List_fromArray(
+						[
+							$selm$html$Html$text('Comments')
+						])),
+					$author$project$Pages$Article$noticeView(notice),
+					$author$project$Pages$Article$commentsList(comments),
+					A2(
+					$selm$html$Html$form,
+					_List_fromArray(
+						[
+							$selm$html$Html$Attributes$class('comment-form'),
+							$selm$html$Html$Attributes$method('post'),
+							$selm$html$Html$Attributes$action('/articles/' + articleId)
+						]),
+					_List_fromArray(
+						[
+							A2(
+							$selm$html$Html$label,
+							_List_fromArray(
+								[
+									$selm$html$Html$Attributes$for('comment-author')
+								]),
+							_List_fromArray(
+								[
+									$selm$html$Html$text('Name')
+								])),
+							A2(
+							$selm$html$Html$input,
+							_List_fromArray(
+								[
+									$selm$html$Html$Attributes$id('comment-author'),
+									$selm$html$Html$Attributes$name('author'),
+									$selm$html$Html$Attributes$type_('text'),
+									A2($selm$html$Html$Attributes$attribute, 'required', ''),
+									A2($selm$html$Html$Attributes$attribute, 'maxlength', '80'),
+									A2($selm$html$Html$Attributes$attribute, 'autocomplete', 'nickname')
+								]),
+							_List_Nil),
+							A2(
+							$selm$html$Html$label,
+							_List_fromArray(
+								[
+									$selm$html$Html$Attributes$for('comment-body')
+								]),
+							_List_fromArray(
+								[
+									$selm$html$Html$text('Comment')
+								])),
+							A2(
+							$selm$html$Html$textarea,
+							_List_fromArray(
+								[
+									$selm$html$Html$Attributes$id('comment-body'),
+									$selm$html$Html$Attributes$name('body'),
+									A2($selm$html$Html$Attributes$attribute, 'required', ''),
+									A2($selm$html$Html$Attributes$attribute, 'rows', '4'),
+									A2($selm$html$Html$Attributes$attribute, 'maxlength', '4000')
+								]),
+							_List_Nil),
+							A2(
+							$selm$html$Html$button,
+							_List_fromArray(
+								[
+									$selm$html$Html$Attributes$type_('submit')
+								]),
+							_List_fromArray(
+								[
+									$selm$html$Html$text('Post comment')
+								]))
+						])),
+					A2(
+					$selm$html$Html$p,
+					_List_fromArray(
+						[
+							$selm$html$Html$Attributes$class('comments-note')
+						]),
+					_List_fromArray(
+						[
+							$selm$html$Html$text('One comment per article per hour.')
+						]))
+				]));
+	});
+var $author$project$Pages$Article$page = F3(
+	function (post, comments, notice) {
+		return A2(
+			$author$project$Layout$layout,
+			{path: 'articles/' + (post.id + '.html'), title: post.title, type_: $author$project$OpenGraph$Article, description: post.description},
+			A2(
+				$selm$html$Html$article,
+				_List_fromArray(
+					[
+						$selm$html$Html$Attributes$class('prose')
+					]),
+				_List_fromArray(
+					[
+						A2(
+						$selm$html$Html$p,
+						_List_fromArray(
+							[
+								$selm$html$Html$Attributes$class('back')
+							]),
+						_List_fromArray(
+							[
+								A2(
+								$selm$html$Html$a,
+								_List_fromArray(
+									[
+										$selm$html$Html$Attributes$href('/articles')
+									]),
+								_List_fromArray(
+									[
+										$selm$html$Html$text('← Articles')
+									]))
+							])),
+						A2(
+						$selm$html$Html$h1,
+						_List_Nil,
+						_List_fromArray(
+							[
+								$selm$html$Html$text(post.title)
+							])),
+						A3(
+						$selm$html$Html$node,
+						'time',
+						_List_Nil,
+						_List_fromArray(
+							[
+								$selm$html$Html$text(
+								$author$project$ArticlesData$formatDate(post.date))
+							])),
+						A2(
+						$selm$html$Html$div,
+						_List_fromArray(
+							[
+								$selm$html$Html$Attributes$class('article-body')
+							]),
+						_List_fromArray(
+							[
+								$author$project$Markdown$toHtml(post.body)
+							])),
+						A3($author$project$Pages$Article$commentsSection, post.id, comments, notice)
+					])));
+	});
+var $selm$server$Server$callMap = _Server_callMap;
+var $selm$json$Json$Decode$int = _Json_decodeInt;
+var $selm$json$Json$Encode$int = _Json_wrap;
+var $selm$json$Json$Decode$string = _Json_decodeString;
+var $selm$server$Server$durable = _Server_durable;
+var $selm$server$Server$newName = _Server_newName;
+var $author$project$CommentBox$mailbox = $selm$server$Server$newName('comments');
+var $selm$server$Server$Continue = F2(
+	function (a, b) {
+		return {$: 'Continue', a: a, b: b};
+	});
+var $author$project$CommentBox$onAlarm = function (nextId) {
+	return A2($selm$server$Server$Continue, nextId, $selm$core$Maybe$Nothing);
+};
+var $author$project$Comments$seq = F2(
+	function (_v0, value) {
+		return value;
+	});
+var $selm$server$Database$Sql$exec = _Server_sqlExec;
+var $author$project$Comments$ddl = '\u000ACREATE TABLE IF NOT EXISTS comments (\u000A  id INTEGER NOT NULL PRIMARY KEY,\u000A  article_id VARCHAR NOT NULL,\u000A  author VARCHAR NOT NULL,\u000A  body VARCHAR NOT NULL,\u000A  client_hash VARCHAR NOT NULL,\u000A  created_at DATETIME NOT NULL DEFAULT (datetime(\u0027now\u0027))\u000A)\u000A';
+var $selm$server$Database$Sql$migrate = _Server_sqlMigrate;
+var $author$project$Comments$ensure = function (_v0) {
+	return A2($selm$server$Database$Sql$migrate, 1, $author$project$Comments$ddl);
+};
+var $author$project$Comments$add = F5(
+	function (id, articleId, author, body, clientHash) {
+		return A2(
+			$author$project$Comments$seq,
+			$author$project$Comments$ensure(_Utils_Tuple0),
+			$selm$core$Result$Ok(
+				A2(
+					$selm$server$Database$Sql$exec,
+					'INSERT INTO comments (id, article_id, author, body, client_hash) VALUES (?, ?, ?, ?, ?)',
+					_List_fromArray(
+						[
+							$selm$json$Json$Encode$int(id),
+							$selm$json$Json$Encode$string(articleId),
+							$selm$json$Json$Encode$string(author),
+							$selm$json$Json$Encode$string(body),
+							$selm$json$Json$Encode$string(clientHash)
+						]))));
+	});
+var $selm$server$Server$Crash = {$: 'Crash'};
+var $selm$server$Server$reply = F3(
+	function (model, _v0, value) {
+		return A2(
+			$selm$server$Server$Continue,
+			model,
+			$selm$core$Maybe$Just(value));
+	});
+var $selm$server$Database$Sql$query = _Server_sqlQuery;
+var $selm$json$Json$Decode$decodeValue = _Json_run;
+var $selm$json$Json$Decode$map4 = _Json_map4;
+var $selm$json$Json$Decode$field = _Json_decodeField;
+var $author$project$Comments$lineDecoder = A5(
+	$selm$json$Json$Decode$map4,
+	F4(
+		function (id, author, createdAt, body) {
+			return $selm$core$String$fromInt(id) + ('\u0009' + (author + ('\u0009' + (createdAt + ('\u0009' + body)))));
+		}),
+	A2($selm$json$Json$Decode$field, 'id', $selm$json$Json$Decode$int),
+	A2($selm$json$Json$Decode$field, 'author', $selm$json$Json$Decode$string),
+	A2($selm$json$Json$Decode$field, 'created_at', $selm$json$Json$Decode$string),
+	A2($selm$json$Json$Decode$field, 'body', $selm$json$Json$Decode$string));
+var $author$project$Comments$decodeLines = F2(
+	function (rows, acc) {
+		decodeLines:
+		while (true) {
+			if (!rows.b) {
+				return $selm$core$Result$Ok(
+					$selm$core$List$reverse(acc));
+			} else {
+				var row = rows.a;
+				var rest = rows.b;
+				var _v1 = A2($selm$json$Json$Decode$decodeValue, $author$project$Comments$lineDecoder, row);
+				if (_v1.$ === 'Ok') {
+					var line = _v1.a;
+					var $temp$rows = rest,
+						$temp$acc = A2($selm$core$List$cons, line, acc);
+					rows = $temp$rows;
+					acc = $temp$acc;
+					continue decodeLines;
+				} else {
+					var err = _v1.a;
+					return $selm$core$Result$Err(
+						$selm$json$Json$Decode$errorToString(err));
+				}
+			}
+		}
+	});
+var $author$project$Comments$listLines = function (articleId) {
+	return A2(
+		$author$project$Comments$seq,
+		$author$project$Comments$ensure(_Utils_Tuple0),
+		A2(
+			$author$project$Comments$decodeLines,
+			A2(
+				$selm$server$Database$Sql$query,
+				'SELECT id, author, body, created_at FROM comments WHERE article_id = ? ORDER BY created_at DESC',
+				_List_fromArray(
+					[
+						$selm$json$Json$Encode$string(articleId)
+					])),
+			_List_Nil));
+};
+var $author$project$Comments$recentCount = F2(
+	function (articleId, clientHash) {
+		return A2(
+			$author$project$Comments$seq,
+			$author$project$Comments$ensure(_Utils_Tuple0),
+			function () {
+				var _v0 = A2(
+					$selm$server$Database$Sql$query,
+					'SELECT COUNT(*) AS n FROM comments WHERE article_id = ? AND client_hash = ? AND created_at > datetime(\u0027now\u0027, \u0027-1 hour\u0027)',
+					_List_fromArray(
+						[
+							$selm$json$Json$Encode$string(articleId),
+							$selm$json$Json$Encode$string(clientHash)
+						]));
+				if (_v0.b) {
+					var row = _v0.a;
+					var _v1 = A2(
+						$selm$json$Json$Decode$decodeValue,
+						A2($selm$json$Json$Decode$field, 'n', $selm$json$Json$Decode$int),
+						row);
+					if (_v1.$ === 'Ok') {
+						var n = _v1.a;
+						return $selm$core$Result$Ok(n);
+					} else {
+						var err = _v1.a;
+						return $selm$core$Result$Err(
+							$selm$json$Json$Decode$errorToString(err));
+					}
+				} else {
+					return $selm$core$Result$Ok(0);
+				}
+			}());
+	});
+var $author$project$CommentBox$onMessage = F2(
+	function (msg, nextId) {
+		if (msg.$ === 'Add') {
+			var articleId = msg.a;
+			var author = msg.b;
+			var body = msg.c;
+			var clientHash = msg.d;
+			var reply = msg.e;
+			var _v1 = A2($author$project$Comments$recentCount, articleId, clientHash);
+			if (_v1.$ === 'Ok') {
+				var count = _v1.a;
+				if (count > 0) {
+					return A3($selm$server$Server$reply, nextId, reply, 'rate_limited');
+				} else {
+					var _v2 = A5($author$project$Comments$add, nextId, articleId, author, body, clientHash);
+					if (_v2.$ === 'Ok') {
+						return A3(
+							$selm$server$Server$reply,
+							nextId + 1,
+							reply,
+							'created:' + $selm$core$String$fromInt(nextId));
+					} else {
+						return $selm$server$Server$Crash;
+					}
+				}
+			} else {
+				return $selm$server$Server$Crash;
+			}
+		} else {
+			var articleId = msg.a;
+			var reply = msg.b;
+			var _v3 = $author$project$Comments$listLines(articleId);
+			if (_v3.$ === 'Ok') {
+				var lines = _v3.a;
+				return A3(
+					$selm$server$Server$reply,
+					nextId,
+					reply,
+					A2($selm$core$String$join, '\u000A', lines));
+			} else {
+				return $selm$server$Server$Crash;
+			}
+		}
+	});
+var $selm$server$Server$rejectMigrate = F2(
+	function (from, _v0) {
+		return $selm$core$Result$Err(
+			'unsupported schema version ' + $selm$core$String$fromInt(from));
+	});
+var $author$project$CommentBox$Add = F5(
+	function (a, b, c, d, e) {
+		return {$: 'Add', a: a, b: b, c: c, d: d, e: e};
+	});
+var $selm$json$Json$Decode$fail = _Json_fail;
+var $selm$json$Json$Decode$map5 = _Json_map5;
+var $selm$json$Json$Decode$andThen = _Json_andThen;
+var $selm$server$Server$replySubject = A2(
+	$selm$json$Json$Decode$andThen,
+	function (_v0) {
+		return $selm$json$Json$Decode$succeed(
+			_Server_ambientReply(_Utils_Tuple0));
+	},
+	$selm$json$Json$Decode$succeed(_Utils_Tuple0));
+var $author$project$CommentBox$__selmDurable0_decodeMsg = A2(
+	$selm$json$Json$Decode$andThen,
+	function (tag) {
+		switch (tag) {
+			case 'Add':
+				return A6(
+					$selm$json$Json$Decode$map5,
+					$author$project$CommentBox$Add,
+					A2($selm$json$Json$Decode$field, 'a0', $selm$json$Json$Decode$string),
+					A2($selm$json$Json$Decode$field, 'a1', $selm$json$Json$Decode$string),
+					A2($selm$json$Json$Decode$field, 'a2', $selm$json$Json$Decode$string),
+					A2($selm$json$Json$Decode$field, 'a3', $selm$json$Json$Decode$string),
+					$selm$server$Server$replySubject);
+			case 'List':
+				return A3(
+					$selm$json$Json$Decode$map2,
+					$author$project$CommentBox$List,
+					A2($selm$json$Json$Decode$field, 'a0', $selm$json$Json$Decode$string),
+					$selm$server$Server$replySubject);
+			default:
+				return $selm$json$Json$Decode$fail('unknown msg: ' + tag);
+		}
+	},
+	A2($selm$json$Json$Decode$field, 'tag', $selm$json$Json$Decode$string));
+var $selm$json$Json$Encode$object = function (pairs) {
+	return _Json_wrap(
+		A3(
+			$selm$core$List$foldl,
+			F2(
+				function (_v0, obj) {
+					var k = _v0.a;
+					var v = _v0.b;
+					return A3(_Json_addField, k, v, obj);
+				}),
+			_Json_emptyObject(_Utils_Tuple0),
+			pairs));
+};
+var $author$project$CommentBox$__selmDurable0_encodeMsg = function (value) {
+	if (value.$ === 'Add') {
+		var a0 = value.a;
+		var a1 = value.b;
+		var a2 = value.c;
+		var a3 = value.d;
+		return $selm$json$Json$Encode$object(
+			_List_fromArray(
+				[
+					_Utils_Tuple2(
+					'tag',
+					$selm$json$Json$Encode$string('Add')),
+					_Utils_Tuple2(
+					'a0',
+					$selm$json$Json$Encode$string(a0)),
+					_Utils_Tuple2(
+					'a1',
+					$selm$json$Json$Encode$string(a1)),
+					_Utils_Tuple2(
+					'a2',
+					$selm$json$Json$Encode$string(a2)),
+					_Utils_Tuple2(
+					'a3',
+					$selm$json$Json$Encode$string(a3))
+				]));
+	} else {
+		var a0 = value.a;
+		return $selm$json$Json$Encode$object(
+			_List_fromArray(
+				[
+					_Utils_Tuple2(
+					'tag',
+					$selm$json$Json$Encode$string('List')),
+					_Utils_Tuple2(
+					'a0',
+					$selm$json$Json$Encode$string(a0))
+				]));
+	}
+};
+var $author$project$CommentBox$worker = $selm$server$Server$durable(
+	{
+		init: function (_v0) {
+			return 1;
+		},
+		name: $author$project$CommentBox$mailbox,
+		migrate: $selm$server$Server$rejectMigrate,
+		onAlarm: $author$project$CommentBox$onAlarm,
+		decodeMsg: $author$project$CommentBox$__selmDurable0_decodeMsg,
+		encodeMsg: $author$project$CommentBox$__selmDurable0_encodeMsg,
+		onMessage: $author$project$CommentBox$onMessage,
+		decodeModel: $selm$json$Json$Decode$int,
+		decodeReply: $selm$json$Json$Decode$string,
+		encodeModel: $selm$json$Json$Encode$int,
+		encodeReply: $selm$json$Json$Encode$string
+	});
+var $author$project$CommentBox$subject = $author$project$CommentBox$worker.subject;
+var $author$project$Pages$Article$NoNotice = {$: 'NoNotice'};
+var $selm$server$Server$html = _Server_html;
+var $selm$html$Html$toDocument = _VirtualDom_toDocument;
+var $author$project$Main$htmlPage = function (view) {
+	return A2(
+		$selm$server$Server$html,
+		200,
+		$selm$html$Html$toDocument(view));
+};
+var $author$project$Pages$Article$parseCommentLine = function (line) {
+	var _v0 = A2($selm$core$String$split, '\u0009', line);
+	if ((_v0.b && _v0.b.b) && _v0.b.b.b) {
+		var id = _v0.a;
+		var _v1 = _v0.b;
+		var author = _v1.a;
+		var _v2 = _v1.b;
+		var createdAt = _v2.a;
+		var bodyParts = _v2.b;
+		return ((id === '') || (author === '')) ? $selm$core$Maybe$Nothing : $selm$core$Maybe$Just(
+			{
+				id: id,
+				body: A2($selm$core$String$join, '\u0009', bodyParts),
+				author: author,
+				createdAt: createdAt
+			});
+	} else {
+		return $selm$core$Maybe$Nothing;
+	}
+};
+var $author$project$Pages$Article$parseComments = function (raw) {
+	return A2(
+		$selm$core$List$filterMap,
+		$author$project$Pages$Article$parseCommentLine,
+		A2($selm$core$String$split, '\u000A', raw));
+};
+var $author$project$Main$articleGet = function (post) {
+	return A4(
+		$selm$server$Server$callMap,
+		$author$project$CommentBox$subject,
+		5000,
+		function (r) {
+			return A2($author$project$CommentBox$List, post.id, r);
+		},
+		function (raw) {
+			return $author$project$Main$htmlPage(
+				A3(
+					$author$project$Pages$Article$page,
+					post,
+					$author$project$Pages$Article$parseComments(raw),
+					$author$project$Pages$Article$NoNotice));
+		});
+};
+var $selm$fetch$Fetch$bodyText = _Fetch_bodyText;
+var $selm$server$Server$bodyText = $selm$fetch$Fetch$bodyText;
+var $author$project$Pages$Article$BadRequest = function (a) {
+	return {$: 'BadRequest', a: a};
+};
+var $selm$server$Server$Env$get = _Server_envGet;
+var $selm$hash$Hash$toHex = _Hash_toHex;
+var $selm$bytes$Bytes$LE = {$: 'LE'};
+var $selm$bytes$Bytes$Encode$write = F3(
+	function (builder, mb, offset) {
+		switch (builder.$) {
+			case 'I8':
+				var n = builder.a;
+				return A3(_Bytes_write_i8, mb, offset, n);
+			case 'I16':
+				var e = builder.a;
+				var n = builder.b;
+				return A4(
+					_Bytes_write_i16,
+					mb,
+					offset,
+					n,
+					_Utils_eq(e, $selm$bytes$Bytes$LE));
+			case 'I32':
+				var e = builder.a;
+				var n = builder.b;
+				return A4(
+					_Bytes_write_i32,
+					mb,
+					offset,
+					n,
+					_Utils_eq(e, $selm$bytes$Bytes$LE));
+			case 'U8':
+				var n = builder.a;
+				return A3(_Bytes_write_u8, mb, offset, n);
+			case 'U16':
+				var e = builder.a;
+				var n = builder.b;
+				return A4(
+					_Bytes_write_u16,
+					mb,
+					offset,
+					n,
+					_Utils_eq(e, $selm$bytes$Bytes$LE));
+			case 'U32':
+				var e = builder.a;
+				var n = builder.b;
+				return A4(
+					_Bytes_write_u32,
+					mb,
+					offset,
+					n,
+					_Utils_eq(e, $selm$bytes$Bytes$LE));
+			case 'F32':
+				var e = builder.a;
+				var n = builder.b;
+				return A4(
+					_Bytes_write_f32,
+					mb,
+					offset,
+					n,
+					_Utils_eq(e, $selm$bytes$Bytes$LE));
+			case 'F64':
+				var e = builder.a;
+				var n = builder.b;
+				return A4(
+					_Bytes_write_f64,
+					mb,
+					offset,
+					n,
+					_Utils_eq(e, $selm$bytes$Bytes$LE));
+			case 'Seq':
+				var bs = builder.b;
+				return A3($selm$bytes$Bytes$Encode$writeSequence, bs, mb, offset);
+			case 'Utf8':
+				var s = builder.b;
+				return A3(_Bytes_write_string, mb, offset, s);
+			default:
+				var bs = builder.a;
+				return A3(_Bytes_write_bytes, mb, offset, bs);
+		}
+	});
+var $selm$bytes$Bytes$Encode$writeSequence = F3(
+	function (builders, mb, offset) {
+		writeSequence:
+		while (true) {
+			if (!builders.b) {
+				return offset;
+			} else {
+				var b = builders.a;
+				var bs = builders.b;
+				var $temp$builders = bs,
+					$temp$mb = mb,
+					$temp$offset = A3($selm$bytes$Bytes$Encode$write, b, mb, offset);
+				builders = $temp$builders;
+				mb = $temp$mb;
+				offset = $temp$offset;
+				continue writeSequence;
+			}
+		}
+	});
+var $selm$bytes$Bytes$Encode$getWidth = function (builder) {
+	switch (builder.$) {
+		case 'I8':
+			return 1;
+		case 'I16':
+			return 2;
+		case 'I32':
+			return 4;
+		case 'U8':
+			return 1;
+		case 'U16':
+			return 2;
+		case 'U32':
+			return 4;
+		case 'F32':
+			return 4;
+		case 'F64':
+			return 8;
+		case 'Seq':
+			var w = builder.a;
+			return w;
+		case 'Utf8':
+			var w = builder.a;
+			return w;
+		default:
+			var bs = builder.a;
+			return _Bytes_width(bs);
+	}
+};
+var $selm$bytes$Bytes$Encode$encode = _Bytes_encode;
+var $selm$hash$Hash$sha256 = _Hash_sha256;
+var $selm$bytes$Bytes$Encode$Utf8 = F2(
+	function (a, b) {
+		return {$: 'Utf8', a: a, b: b};
+	});
+var $selm$bytes$Bytes$Encode$string = function (str) {
+	return A2(
+		$selm$bytes$Bytes$Encode$Utf8,
+		_Bytes_getStringWidth(str),
+		str);
+};
+var $selm$core$Maybe$withDefault = F2(
+	function (_default, maybe) {
+		if (maybe.$ === 'Just') {
+			var value = maybe.a;
+			return value;
+		} else {
+			return _default;
+		}
+	});
+var $selm$fetch$Fetch$requestHeader = _Fetch_requestHeader;
+var $selm$server$Server$requestHeader = $selm$fetch$Fetch$requestHeader;
+var $author$project$Main$nonemptyOrUnknown = function (value) {
+	return (value === '') ? 'unknown' : value;
+};
+var $author$project$Main$connectingIp = function (request) {
+	var _v0 = A2($selm$server$Server$requestHeader, request, 'cf-connecting-ip');
+	if (_v0.$ === 'Just') {
+		var ip = _v0.a;
+		return $selm$core$String$trim(ip);
+	} else {
+		var _v1 = A2($selm$server$Server$requestHeader, request, 'x-forwarded-for');
+		if (_v1.$ === 'Just') {
+			var forwarded = _v1.a;
+			return $author$project$Main$nonemptyOrUnknown(
+				$selm$core$String$trim(
+					A2(
+						$selm$core$Maybe$withDefault,
+						'',
+						$selm$core$List$head(
+							A2($selm$core$String$split, ',', forwarded)))));
+		} else {
+			return 'unknown';
+		}
+	}
+};
+var $author$project$Main$hashClient = function (request) {
+	var pepper = function () {
+		var _v0 = $selm$server$Server$Env$get('RATE_LIMIT_PEPPER');
+		if (_v0.$ === 'Just') {
+			var value = _v0.a;
+			return value;
+		} else {
+			var _v1 = $selm$server$Server$Env$get('SELM_MAILBOX_TOKEN');
+			if (_v1.$ === 'Just') {
+				var value = _v1.a;
+				return value;
+			} else {
+				return 'change-me';
+			}
+		}
+	}();
+	var payload = pepper + (':' + $author$project$Main$connectingIp(request));
+	return $selm$hash$Hash$toHex(
+		$selm$hash$Hash$sha256(
+			$selm$bytes$Bytes$Encode$encode(
+				$selm$bytes$Bytes$Encode$string(payload))));
+};
+var $author$project$Pages$Article$Failed = function (a) {
+	return {$: 'Failed', a: a};
+};
+var $author$project$Pages$Article$Posted = {$: 'Posted'};
+var $author$project$Pages$Article$RateLimited = {$: 'RateLimited'};
+var $author$project$Main$articleWithNotice = F2(
+	function (post, notice) {
+		return A4(
+			$selm$server$Server$callMap,
+			$author$project$CommentBox$subject,
+			5000,
+			function (r) {
+				return A2($author$project$CommentBox$List, post.id, r);
+			},
+			function (raw) {
+				return $author$project$Main$htmlPage(
+					A3(
+						$author$project$Pages$Article$page,
+						post,
+						$author$project$Pages$Article$parseComments(raw),
+						notice));
+			});
+	});
+var $author$project$Main$mapAddThenRender = F2(
+	function (post, msg) {
+		return (msg === 'rate_limited') ? A2($author$project$Main$articleWithNotice, post, $author$project$Pages$Article$RateLimited) : (A2($selm$core$String$startsWith, 'created:', msg) ? A2($author$project$Main$articleWithNotice, post, $author$project$Pages$Article$Posted) : A2(
+			$author$project$Main$articleWithNotice,
+			post,
+			$author$project$Pages$Article$Failed(msg)));
+	});
+var $selm$core$String$replace = F3(
+	function (before, after, string) {
+		return A2(
+			$selm$core$String$join,
+			after,
+			A2($selm$core$String$split, before, string));
+	});
+var $author$project$Main$percentDecode = function (value) {
+	return A3(
+		$selm$core$String$replace,
+		'%25',
+		'%',
+		A3(
+			$selm$core$String$replace,
+			'%3D',
+			'=',
+			A3(
+				$selm$core$String$replace,
+				'%26',
+				'&',
+				A3(
+					$selm$core$String$replace,
+					'%40',
+					'@',
+					A3(
+						$selm$core$String$replace,
+						'%2F',
+						'/',
+						A3(
+							$selm$core$String$replace,
+							'%29',
+							')',
+							A3(
+								$selm$core$String$replace,
+								'%28',
+								'(',
+								A3(
+									$selm$core$String$replace,
+									'%21',
+									'!',
+									A3(
+										$selm$core$String$replace,
+										'%3F',
+										'?',
+										A3(
+											$selm$core$String$replace,
+											'%3B',
+											';',
+											A3(
+												$selm$core$String$replace,
+												'%3A',
+												':',
+												A3(
+													$selm$core$String$replace,
+													'%2C',
+													',',
+													A3(
+														$selm$core$String$replace,
+														'%22',
+														'\u0022',
+														A3(
+															$selm$core$String$replace,
+															'%27',
+															'\u0027',
+															A3(
+																$selm$core$String$replace,
+																'%20',
+																' ',
+																A3(
+																	$selm$core$String$replace,
+																	'%0D',
+																	'',
+																	A3($selm$core$String$replace, '%0A', '\u000A', value)))))))))))))))));
+};
+var $author$project$Main$formField = F2(
+	function (name, raw) {
+		var prefix = name + '=';
+		var _v0 = A2(
+			$selm$core$List$filterMap,
+			function (pair) {
+				return A2($selm$core$String$startsWith, prefix, pair) ? $selm$core$Maybe$Just(
+					$author$project$Main$percentDecode(
+						A2(
+							$selm$core$String$dropLeft,
+							$selm$core$String$length(prefix),
+							pair))) : $selm$core$Maybe$Nothing;
+			},
+			A2($selm$core$String$split, '&', raw));
+		if (_v0.b) {
+			var value = _v0.a;
+			return $selm$core$String$trim(
+				A3($selm$core$String$replace, '+', ' ', value));
+		} else {
+			return '';
+		}
+	});
+var $author$project$Main$parseFormComment = function (raw) {
+	return _Utils_Tuple2(
+		A2($author$project$Main$formField, 'author', raw),
+		A2($author$project$Main$formField, 'body', raw));
+};
+var $author$project$Main$articlePost = F2(
+	function (request, post) {
+		var clientHash = $author$project$Main$hashClient(request);
+		var _v0 = $author$project$Main$parseFormComment(
+			$selm$server$Server$bodyText(request));
+		var author = _v0.a;
+		var body = _v0.b;
+		return ($selm$core$String$isEmpty(author) || $selm$core$String$isEmpty(body)) ? A2(
+			$author$project$Main$articleWithNotice,
+			post,
+			$author$project$Pages$Article$BadRequest('Name and comment are required.')) : (($selm$core$String$length(author) > 80) ? A2(
+			$author$project$Main$articleWithNotice,
+			post,
+			$author$project$Pages$Article$BadRequest('Name is too long.')) : (($selm$core$String$length(body) > 4000) ? A2(
+			$author$project$Main$articleWithNotice,
+			post,
+			$author$project$Pages$Article$BadRequest('Comment is too long.')) : A4(
+			$selm$server$Server$callMap,
+			$author$project$CommentBox$subject,
+			5000,
+			function (r) {
+				return A5($author$project$CommentBox$Add, post.id, author, body, clientHash, r);
+			},
+			function (msg) {
+				return A2($author$project$Main$mapAddThenRender, post, msg);
+			})));
+	});
+var $author$project$Rss$escape = function (text) {
+	return A3(
+		$selm$core$String$replace,
+		'\u0027',
+		'&apos;',
+		A3(
+			$selm$core$String$replace,
+			'\u0022',
+			'&quot;',
+			A3(
+				$selm$core$String$replace,
+				'>',
+				'&gt;',
+				A3(
+					$selm$core$String$replace,
+					'<',
+					'&lt;',
+					A3($selm$core$String$replace, '&', '&amp;', text)))));
+};
+var $author$project$Rss$itemXml = function (item) {
+	var pub = function () {
+		var _v0 = item.pubDate;
+		if (_v0.$ === 'Just') {
+			var date = _v0.a;
+			return '\u000A      <pubDate>' + ($author$project$Rss$escape(date) + '</pubDate>');
+		} else {
+			return '';
+		}
+	}();
+	return '\u000A    <item>\u000A      <title>' + ($author$project$Rss$escape(item.title) + ('</title>\u000A      <link>' + ($author$project$Rss$escape(item.link) + ('</link>\u000A      <guid>' + ($author$project$Rss$escape(item.link) + ('</guid>\u000A      <description>' + ($author$project$Rss$escape(item.description) + ('</description>' + (pub + '\u000A    </item>')))))))));
+};
+var $author$project$Rss$feed = function (channel) {
+	var language = function () {
+		var _v0 = channel.language;
+		if (_v0.$ === 'Just') {
+			var code = _v0.a;
+			return '\u000A    <language>' + ($author$project$Rss$escape(code) + '</language>');
+		} else {
+			return '';
+		}
+	}();
+	var items = A2(
+		$selm$core$String$join,
+		'',
+		A2($selm$core$List$map, $author$project$Rss$itemXml, channel.items));
+	return '<?xml version=\u00221.0\u0022 encoding=\u0022UTF-8\u0022?>\u000A<rss version=\u00222.0\u0022>\u000A  <channel>\u000A    <title>' + ($author$project$Rss$escape(channel.title) + ('</title>\u000A    <link>' + ($author$project$Rss$escape(channel.link) + ('</link>\u000A    <description>' + ($author$project$Rss$escape(channel.description) + ('</description>' + (language + (items + '\u000A  </channel>\u000A</rss>\u000A'))))))));
+};
+var $author$project$Feed$pad2 = function (n) {
+	return (n < 10) ? ('0' + $selm$core$String$fromInt(n)) : $selm$core$String$fromInt(n);
+};
+var $author$project$Feed$monthAbbr = function (month) {
+	var _v0 = $selm$core$String$toInt(month);
+	_v0$12:
+	while (true) {
+		if (_v0.$ === 'Just') {
+			switch (_v0.a) {
+				case 1:
+					return 'Jan';
+				case 2:
+					return 'Feb';
+				case 3:
+					return 'Mar';
+				case 4:
+					return 'Apr';
+				case 5:
+					return 'May';
+				case 6:
+					return 'Jun';
+				case 7:
+					return 'Jul';
+				case 8:
+					return 'Aug';
+				case 9:
+					return 'Sep';
+				case 10:
+					return 'Oct';
+				case 11:
+					return 'Nov';
+				case 12:
+					return 'Dec';
+				default:
+					break _v0$12;
+			}
+		} else {
+			break _v0$12;
+		}
+	}
+	return month;
+};
+var $author$project$Feed$rfc822Date = function (date) {
+	var _v0 = A2($selm$core$String$split, '-', date);
+	if (((_v0.b && _v0.b.b) && _v0.b.b.b) && (!_v0.b.b.b.b)) {
+		var year = _v0.a;
+		var _v1 = _v0.b;
+		var month = _v1.a;
+		var _v2 = _v1.b;
+		var day = _v2.a;
+		var _v3 = $selm$core$String$toInt(day);
+		if (_v3.$ === 'Just') {
+			var d = _v3.a;
+			return $author$project$Feed$pad2(d) + (' ' + ($author$project$Feed$monthAbbr(month) + (' ' + (year + ' 00:00:00 GMT'))));
+		} else {
+			return date;
+		}
+	} else {
+		return date;
+	}
+};
+var $author$project$Feed$toItem = function (post) {
+	return {
+		link: $author$project$SiteMeta$absoluteUrl('articles/' + (post.id + '.html')),
+		title: post.title,
+		pubDate: $selm$core$Maybe$Just(
+			$author$project$Feed$rfc822Date(post.date)),
+		description: post.description
+	};
+};
+var $author$project$SiteMeta$defaultDescription = 'Software engineer, entrepreneur, and professional artist based in Tallinn, Estonia.';
+var $author$project$Feed$xml = $author$project$Rss$feed(
+	{
+		link: $author$project$SiteMeta$baseUrl + '/',
+		items: A2($selm$core$List$map, $author$project$Feed$toItem, $author$project$Generated$Articles$all),
+		title: 'Nathan Johnson',
+		language: $selm$core$Maybe$Just('en'),
+		description: $author$project$SiteMeta$defaultDescription
+	});
+var $selm$core$List$takeReverse = F3(
+	function (n, list, kept) {
+		takeReverse:
+		while (true) {
+			if (n <= 0) {
+				return kept;
+			} else {
+				if (!list.b) {
+					return kept;
+				} else {
+					var x = list.a;
+					var xs = list.b;
+					var $temp$n = n - 1,
+						$temp$list = xs,
+						$temp$kept = A2($selm$core$List$cons, x, kept);
+					n = $temp$n;
+					list = $temp$list;
+					kept = $temp$kept;
+					continue takeReverse;
+				}
+			}
+		}
+	});
+var $selm$core$List$takeTailRec = F2(
+	function (n, list) {
+		return $selm$core$List$reverse(
+			A3($selm$core$List$takeReverse, n, list, _List_Nil));
+	});
+var $selm$core$List$takeFast = F3(
+	function (ctr, n, list) {
+		if (n <= 0) {
+			return _List_Nil;
+		} else {
+			var _v0 = _Utils_Tuple2(n, list);
+			_v0$1:
+			while (true) {
+				_v0$5:
+				while (true) {
+					if (!_v0.b.b) {
+						return list;
+					} else {
+						if (_v0.b.b.b) {
+							switch (_v0.a) {
+								case 1:
+									break _v0$1;
+								case 2:
+									var _v2 = _v0.b;
+									var x = _v2.a;
+									var _v3 = _v2.b;
+									var y = _v3.a;
+									return _List_fromArray(
+										[x, y]);
+								case 3:
+									if (_v0.b.b.b.b) {
+										var _v4 = _v0.b;
+										var x = _v4.a;
+										var _v5 = _v4.b;
+										var y = _v5.a;
+										var _v6 = _v5.b;
+										var z = _v6.a;
+										return _List_fromArray(
+											[x, y, z]);
+									} else {
+										break _v0$5;
+									}
+								default:
+									if (_v0.b.b.b.b && _v0.b.b.b.b.b) {
+										var _v7 = _v0.b;
+										var x = _v7.a;
+										var _v8 = _v7.b;
+										var y = _v8.a;
+										var _v9 = _v8.b;
+										var z = _v9.a;
+										var _v10 = _v9.b;
+										var w = _v10.a;
+										var tl = _v10.b;
+										return (ctr > 1000) ? A2(
+											$selm$core$List$cons,
+											x,
+											A2(
+												$selm$core$List$cons,
+												y,
+												A2(
+													$selm$core$List$cons,
+													z,
+													A2(
+														$selm$core$List$cons,
+														w,
+														A2($selm$core$List$takeTailRec, n - 4, tl))))) : A2(
+											$selm$core$List$cons,
+											x,
+											A2(
+												$selm$core$List$cons,
+												y,
+												A2(
+													$selm$core$List$cons,
+													z,
+													A2(
+														$selm$core$List$cons,
+														w,
+														A3($selm$core$List$takeFast, ctr + 1, n - 4, tl)))));
+									} else {
+										break _v0$5;
+									}
+							}
+						} else {
+							if (_v0.a === 1) {
+								break _v0$1;
+							} else {
+								break _v0$5;
+							}
+						}
+					}
+				}
+				return list;
+			}
+			var _v1 = _v0.b;
+			var x = _v1.a;
+			return _List_fromArray(
+				[x]);
+		}
+	});
+var $selm$core$List$take = F2(
+	function (n, list) {
+		return A3($selm$core$List$takeFast, 0, n, list);
+	});
 var $author$project$Pages$Home$photoFrame = function (src) {
 	return A2(
 		$selm$html$Html$div,
@@ -9763,9 +11711,6 @@ var $author$project$Pages$Home$photos = A2(
 			$author$project$Pages$Home$photoFrame('/img/photos/image-4.jpg'),
 			$author$project$Pages$Home$photoFrame('/img/photos/image-5.jpg')
 		]));
-var $selm$html$Html$h2 = _VirtualDom_node('h2');
-var $selm$html$Html$ol = _VirtualDom_node('ol');
-var $selm$html$Html$span = _VirtualDom_node('span');
 var $author$project$Pages$Home$role = F5(
 	function (company, title, logo, start, end) {
 		return A2(
@@ -9891,70 +11836,6 @@ var $author$project$Pages$Home$social = F2(
 				]));
 	});
 var $author$project$OpenGraph$Website = {$: 'Website'};
-var $selm$virtual_dom$VirtualDom$node = function (tag) {
-	return _VirtualDom_node(
-		_VirtualDom_noScript(tag));
-};
-var $selm$html$Html$node = $selm$virtual_dom$VirtualDom$node;
-var $selm$html$Html$article = _VirtualDom_node('article');
-var $author$project$ArticlesData$monthName = function (month) {
-	var _v0 = $selm$core$String$toInt(month);
-	_v0$12:
-	while (true) {
-		if (_v0.$ === 'Just') {
-			switch (_v0.a) {
-				case 1:
-					return 'January';
-				case 2:
-					return 'February';
-				case 3:
-					return 'March';
-				case 4:
-					return 'April';
-				case 5:
-					return 'May';
-				case 6:
-					return 'June';
-				case 7:
-					return 'July';
-				case 8:
-					return 'August';
-				case 9:
-					return 'September';
-				case 10:
-					return 'October';
-				case 11:
-					return 'November';
-				case 12:
-					return 'December';
-				default:
-					break _v0$12;
-			}
-		} else {
-			break _v0$12;
-		}
-	}
-	return month;
-};
-var $author$project$ArticlesData$formatDate = function (date) {
-	var _v0 = A2($selm$core$String$split, '-', date);
-	if (((_v0.b && _v0.b.b) && _v0.b.b.b) && (!_v0.b.b.b.b)) {
-		var year = _v0.a;
-		var _v1 = _v0.b;
-		var month = _v1.a;
-		var _v2 = _v1.b;
-		var day = _v2.a;
-		var _v3 = $selm$core$String$toInt(day);
-		if (_v3.$ === 'Just') {
-			var d = _v3.a;
-			return $author$project$ArticlesData$monthName(month) + (' ' + ($selm$core$String$fromInt(d) + (', ' + year)));
-		} else {
-			return date;
-		}
-	} else {
-		return date;
-	}
-};
 var $author$project$Pages$Home$articleCard = function (item) {
 	return A2(
 		$selm$html$Html$article,
@@ -10116,8 +11997,6 @@ var $author$project$Layout$pageHeading = F2(
 						]))
 				]));
 	});
-var $selm$html$Html$section = _VirtualDom_node('section');
-var $selm$html$Html$h3 = _VirtualDom_node('h3');
 var $author$project$Pages$Uses$renderTool = function (tool) {
 	return A2(
 		$selm$html$Html$li,
@@ -10601,1699 +12480,6 @@ var $author$project$Pages$Terms$page = A2(
 							]))
 					]))
 			])));
-var $selm$html$Html$Attributes$id = $selm$html$Html$Attributes$stringProperty('id');
-var $selm$html$Html$Attributes$for = $selm$html$Html$Attributes$stringProperty('htmlFor');
-var $selm$html$Html$form = _VirtualDom_node('form');
-var $selm$html$Html$input = _VirtualDom_node('input');
-var $selm$html$Html$label = _VirtualDom_node('label');
-var $selm$html$Html$Attributes$type_ = $selm$html$Html$Attributes$stringProperty('type');
-var $selm$html$Html$Attributes$action = function (uri) {
-	return A2(
-		$selm$html$Html$Attributes$stringProperty,
-		'action',
-		_VirtualDom_noJavaScriptUri(uri));
-};
-var $selm$html$Html$button = _VirtualDom_node('button');
-var $selm$html$Html$Attributes$method = $selm$html$Html$Attributes$stringProperty('method');
-var $selm$core$String$lines = _String_lines;
-var $author$project$Markdown$fence = '```';
-var $selm$html$Html$em = _VirtualDom_node('em');
-var $selm$html$Html$del = _VirtualDom_node('del');
-var $selm$html$Html$code = _VirtualDom_node('code');
-var $selm$core$String$left = F2(
-	function (n, string) {
-		return (n < 1) ? '' : A3($selm$core$String$slice, 0, n, string);
-	});
-var $selm$core$String$cons = _String_cons;
-var $selm$core$String$fromChar = function (_char) {
-	return A2($selm$core$String$cons, _char, '');
-};
-var $selm$core$Char$fromCode = _Char_fromCode;
-var $author$project$Markdown$tick = $selm$core$String$fromChar(
-	$selm$core$Char$fromCode(96));
-var $selm$core$List$filter = F2(
-	function (isGood, list) {
-		return A3(
-			$selm$core$List$foldr,
-			F2(
-				function (x, xs) {
-					return isGood(x) ? A2($selm$core$List$cons, x, xs) : xs;
-				}),
-			_List_Nil,
-			list);
-	});
-var $selm$html$Html$strong = _VirtualDom_node('strong');
-var $selm$core$String$indexes = _String_indexes;
-var $selm$core$Maybe$map = F2(
-	function (f, maybe) {
-		if (maybe.$ === 'Just') {
-			var value = maybe.a;
-			return $selm$core$Maybe$Just(
-				f(value));
-		} else {
-			return $selm$core$Maybe$Nothing;
-		}
-	});
-var $author$project$Markdown$BoldMark = {$: 'BoldMark'};
-var $author$project$Markdown$CodeMark = {$: 'CodeMark'};
-var $author$project$Markdown$LinkMark = {$: 'LinkMark'};
-var $author$project$Markdown$StarMark = {$: 'StarMark'};
-var $selm$core$List$sortBy = _List_sortBy;
-var $author$project$Markdown$pickMark = function (maybeMarks) {
-	var candidates = A2(
-		$selm$core$List$filterMap,
-		function (x) {
-			return x;
-		},
-		maybeMarks);
-	var _v0 = A2(
-		$selm$core$List$sortBy,
-		function ($) {
-			return $.at;
-		},
-		candidates);
-	if (_v0.b) {
-		var first = _v0.a;
-		return $selm$core$Maybe$Just(first);
-	} else {
-		return $selm$core$Maybe$Nothing;
-	}
-};
-var $author$project$Markdown$ImageMark = {$: 'ImageMark'};
-var $author$project$Markdown$UnderMark = {$: 'UnderMark'};
-var $author$project$Markdown$StrikeMark = {$: 'StrikeMark'};
-var $author$project$Markdown$charAt = F2(
-	function (i, text) {
-		return (i < 0) ? '' : A2(
-			$selm$core$String$left,
-			1,
-			A2($selm$core$String$dropLeft, i, text));
-	});
-var $author$project$Markdown$isBlank = function (c) {
-	return $selm$core$String$trim(c) === '';
-};
-var $selm$core$String$foldr = _String_foldr;
-var $selm$core$String$toList = function (string) {
-	return A3($selm$core$String$foldr, $selm$core$List$cons, _List_Nil, string);
-};
-var $author$project$Markdown$isWordChar = function (c) {
-	var _v0 = $selm$core$String$toList(c);
-	if (_v0.b) {
-		var ch = _v0.a;
-		return $selm$core$Char$isAlphaNum(ch);
-	} else {
-		return false;
-	}
-};
-var $author$project$Markdown$validOpen = F3(
-	function (delim, text, i) {
-		var prev = A2($author$project$Markdown$charAt, i - 1, text);
-		var next = A2($author$project$Markdown$charAt, i + 1, text);
-		return (!$author$project$Markdown$isBlank(next)) && ((!_Utils_eq(next, delim)) && ((!_Utils_eq(prev, delim)) && ((delim === '*') || (!$author$project$Markdown$isWordChar(prev)))));
-	});
-var $author$project$Markdown$nextItalic = F2(
-	function (delim, text) {
-		return $selm$core$List$head(
-			A2(
-				$selm$core$List$filter,
-				A2($author$project$Markdown$validOpen, delim, text),
-				A2($selm$core$String$indexes, delim, text)));
-	});
-var $author$project$Markdown$nextMark = function (text) {
-	var strikeAt = $selm$core$List$head(
-		A2($selm$core$String$indexes, '~~', text));
-	var underAt = A2($author$project$Markdown$nextItalic, '_', text);
-	var imageAt = $selm$core$List$head(
-		A2($selm$core$String$indexes, '![', text));
-	var tickAt = $selm$core$List$head(
-		A2($selm$core$String$indexes, $author$project$Markdown$tick, text));
-	var starAt = A2($author$project$Markdown$nextItalic, '*', text);
-	var linkAt = $selm$core$List$head(
-		A2($selm$core$String$indexes, '[', text));
-	var boldAt = $selm$core$List$head(
-		A2($selm$core$String$indexes, '**', text));
-	return $author$project$Markdown$pickMark(
-		_List_fromArray(
-			[
-				A2(
-				$selm$core$Maybe$map,
-				function (t) {
-					return {at: t, kind: $author$project$Markdown$CodeMark};
-				},
-				tickAt),
-				A2(
-				$selm$core$Maybe$map,
-				function (b) {
-					return {at: b, kind: $author$project$Markdown$BoldMark};
-				},
-				boldAt),
-				A2(
-				$selm$core$Maybe$map,
-				function (s) {
-					return {at: s, kind: $author$project$Markdown$StrikeMark};
-				},
-				strikeAt),
-				A2(
-				$selm$core$Maybe$map,
-				function (s) {
-					return {at: s, kind: $author$project$Markdown$StarMark};
-				},
-				starAt),
-				A2(
-				$selm$core$Maybe$map,
-				function (u) {
-					return {at: u, kind: $author$project$Markdown$UnderMark};
-				},
-				underAt),
-				A2(
-				$selm$core$Maybe$map,
-				function (i) {
-					return {at: i, kind: $author$project$Markdown$ImageMark};
-				},
-				imageAt),
-				A2(
-				$selm$core$Maybe$map,
-				function (l) {
-					return {at: l, kind: $author$project$Markdown$LinkMark};
-				},
-				linkAt)
-			]));
-};
-var $author$project$Markdown$validClose = F3(
-	function (delim, body, j) {
-		var prev = A2($author$project$Markdown$charAt, j - 1, body);
-		var next = A2($author$project$Markdown$charAt, j + 1, body);
-		return (j > 0) && ((!$author$project$Markdown$isBlank(prev)) && ((!_Utils_eq(prev, delim)) && ((!_Utils_eq(next, delim)) && ((delim === '*') || (!$author$project$Markdown$isWordChar(next))))));
-	});
-var $author$project$Markdown$inline = function (text) {
-	return $selm$core$List$reverse(
-		A2($author$project$Markdown$inlineHelp, text, _List_Nil));
-};
-var $author$project$Markdown$inlineHelp = F2(
-	function (text, acc) {
-		var _v7 = $author$project$Markdown$nextMark(text);
-		if (_v7.$ === 'Nothing') {
-			return (text === '') ? acc : A2(
-				$selm$core$List$cons,
-				$selm$html$Html$text(text),
-				acc);
-		} else {
-			var mark = _v7.a;
-			var before = A2($selm$core$String$left, mark.at, text);
-			var baseAcc = (before === '') ? acc : A2(
-				$selm$core$List$cons,
-				$selm$html$Html$text(before),
-				acc);
-			var after = A2($selm$core$String$dropLeft, mark.at, text);
-			var _v8 = mark.kind;
-			switch (_v8.$) {
-				case 'CodeMark':
-					return A2($author$project$Markdown$takeInlineCode, after, baseAcc);
-				case 'BoldMark':
-					return A2($author$project$Markdown$takeInlineBold, after, baseAcc);
-				case 'StrikeMark':
-					return A2($author$project$Markdown$takeInlineStrike, after, baseAcc);
-				case 'StarMark':
-					return A3($author$project$Markdown$takeInlineItalic, '*', after, baseAcc);
-				case 'UnderMark':
-					return A3($author$project$Markdown$takeInlineItalic, '_', after, baseAcc);
-				case 'LinkMark':
-					return A2($author$project$Markdown$takeInlineLink, after, baseAcc);
-				default:
-					return A2($author$project$Markdown$takeInlineImage, after, baseAcc);
-			}
-		}
-	});
-var $author$project$Markdown$takeInlineBold = F2(
-	function (afterOpen, acc) {
-		return A4(
-			$author$project$Markdown$takeInlineWrapped,
-			'**',
-			function (kids) {
-				return A2($selm$html$Html$strong, _List_Nil, kids);
-			},
-			afterOpen,
-			acc);
-	});
-var $author$project$Markdown$takeInlineCode = F2(
-	function (afterOpen, acc) {
-		var body = A2($selm$core$String$dropLeft, 1, afterOpen);
-		var _v6 = $selm$core$List$head(
-			A2($selm$core$String$indexes, $author$project$Markdown$tick, body));
-		if (_v6.$ === 'Nothing') {
-			return A2(
-				$selm$core$List$cons,
-				$selm$html$Html$text(
-					_Utils_ap($author$project$Markdown$tick, body)),
-				acc);
-		} else {
-			var end = _v6.a;
-			var codeText = A2($selm$core$String$left, end, body);
-			var rest = A2($selm$core$String$dropLeft, end + 1, body);
-			return A2(
-				$author$project$Markdown$inlineHelp,
-				rest,
-				A2(
-					$selm$core$List$cons,
-					A2(
-						$selm$html$Html$code,
-						_List_Nil,
-						_List_fromArray(
-							[
-								$selm$html$Html$text(codeText)
-							])),
-					acc));
-		}
-	});
-var $author$project$Markdown$takeInlineLink = F2(
-	function (afterOpen, acc) {
-		var body = A2($selm$core$String$dropLeft, 1, afterOpen);
-		var _v4 = $selm$core$List$head(
-			A2($selm$core$String$indexes, '](', body));
-		if (_v4.$ === 'Nothing') {
-			return A2(
-				$selm$core$List$cons,
-				$selm$html$Html$text('[' + body),
-				acc);
-		} else {
-			var labelEnd = _v4.a;
-			var afterLabel = A2($selm$core$String$dropLeft, labelEnd + 2, body);
-			var label = A2($selm$core$String$left, labelEnd, body);
-			var _v5 = $selm$core$List$head(
-				A2($selm$core$String$indexes, ')', afterLabel));
-			if (_v5.$ === 'Nothing') {
-				return A2(
-					$selm$core$List$cons,
-					$selm$html$Html$text('[' + body),
-					acc);
-			} else {
-				var hrefEnd = _v5.a;
-				var rest = A2($selm$core$String$dropLeft, hrefEnd + 1, afterLabel);
-				var href = A2($selm$core$String$left, hrefEnd, afterLabel);
-				return A2(
-					$author$project$Markdown$inlineHelp,
-					rest,
-					A2(
-						$selm$core$List$cons,
-						A2(
-							$selm$html$Html$a,
-							_List_fromArray(
-								[
-									$selm$html$Html$Attributes$href(href)
-								]),
-							_List_fromArray(
-								[
-									$selm$html$Html$text(label)
-								])),
-						acc));
-			}
-		}
-	});
-var $author$project$Markdown$takeInlineImage = F2(
-	function (afterBang, acc) {
-		var afterOpen = A2($selm$core$String$dropLeft, 2, afterBang);
-		var _v2 = $selm$core$List$head(
-			A2($selm$core$String$indexes, '](', afterOpen));
-		if (_v2.$ === 'Nothing') {
-			return A2(
-				$selm$core$List$cons,
-				$selm$html$Html$text('![' + afterOpen),
-				acc);
-		} else {
-			var altEnd = _v2.a;
-			var afterAlt = A2($selm$core$String$dropLeft, altEnd + 2, afterOpen);
-			var alt = A2($selm$core$String$left, altEnd, afterOpen);
-			var _v3 = $selm$core$List$head(
-				A2($selm$core$String$indexes, ')', afterAlt));
-			if (_v3.$ === 'Nothing') {
-				return A2(
-					$selm$core$List$cons,
-					$selm$html$Html$text('![' + afterOpen),
-					acc);
-			} else {
-				var srcEnd = _v3.a;
-				var rest = A2($selm$core$String$dropLeft, srcEnd + 1, afterAlt);
-				var src = A2($selm$core$String$left, srcEnd, afterAlt);
-				return A2(
-					$author$project$Markdown$inlineHelp,
-					rest,
-					A2(
-						$selm$core$List$cons,
-						A2(
-							$selm$html$Html$img,
-							_List_fromArray(
-								[
-									$selm$html$Html$Attributes$src(src),
-									$selm$html$Html$Attributes$alt(alt)
-								]),
-							_List_Nil),
-						acc));
-			}
-		}
-	});
-var $author$project$Markdown$takeInlineItalic = F3(
-	function (delim, afterOpen, acc) {
-		var body = A2($selm$core$String$dropLeft, 1, afterOpen);
-		var _v1 = $selm$core$List$head(
-			A2(
-				$selm$core$List$filter,
-				A2($author$project$Markdown$validClose, delim, body),
-				A2($selm$core$String$indexes, delim, body)));
-		if (_v1.$ === 'Nothing') {
-			return A2(
-				$author$project$Markdown$inlineHelp,
-				body,
-				A2(
-					$selm$core$List$cons,
-					$selm$html$Html$text(delim),
-					acc));
-		} else {
-			var end = _v1.a;
-			return A2(
-				$author$project$Markdown$inlineHelp,
-				A2($selm$core$String$dropLeft, end + 1, body),
-				A2(
-					$selm$core$List$cons,
-					A2(
-						$selm$html$Html$em,
-						_List_Nil,
-						$author$project$Markdown$inline(
-							A2($selm$core$String$left, end, body))),
-					acc));
-		}
-	});
-var $author$project$Markdown$takeInlineStrike = F2(
-	function (afterOpen, acc) {
-		return A4(
-			$author$project$Markdown$takeInlineWrapped,
-			'~~',
-			function (kids) {
-				return A2($selm$html$Html$del, _List_Nil, kids);
-			},
-			afterOpen,
-			acc);
-	});
-var $author$project$Markdown$takeInlineWrapped = F4(
-	function (delim, wrap, afterOpen, acc) {
-		var body = A2(
-			$selm$core$String$dropLeft,
-			$selm$core$String$length(delim),
-			afterOpen);
-		var _v0 = $selm$core$List$head(
-			A2($selm$core$String$indexes, delim, body));
-		if (_v0.$ === 'Nothing') {
-			return A2(
-				$author$project$Markdown$inlineHelp,
-				body,
-				A2(
-					$selm$core$List$cons,
-					$selm$html$Html$text(delim),
-					acc));
-		} else {
-			var end = _v0.a;
-			var inner = A2($selm$core$String$left, end, body);
-			var rest = A2(
-				$selm$core$String$dropLeft,
-				end + $selm$core$String$length(delim),
-				body);
-			return A2(
-				$author$project$Markdown$inlineHelp,
-				rest,
-				A2(
-					$selm$core$List$cons,
-					wrap(
-						$author$project$Markdown$inline(inner)),
-					acc));
-		}
-	});
-var $author$project$Markdown$isQuote = function (trimmed) {
-	return A2($selm$core$String$startsWith, '>', trimmed);
-};
-var $selm$core$List$any = F2(
-	function (isOkay, list) {
-		any:
-		while (true) {
-			if (!list.b) {
-				return false;
-			} else {
-				var x = list.a;
-				var xs = list.b;
-				if (isOkay(x)) {
-					return true;
-				} else {
-					var $temp$isOkay = isOkay,
-						$temp$list = xs;
-					isOkay = $temp$isOkay;
-					list = $temp$list;
-					continue any;
-				}
-			}
-		}
-	});
-var $selm$core$Basics$composeL = F3(
-	function (g, f, x) {
-		return g(
-			f(x));
-	});
-var $selm$core$List$all = F2(
-	function (isOkay, list) {
-		return !A2(
-			$selm$core$List$any,
-			A2($selm$core$Basics$composeL, $selm$core$Basics$not, isOkay),
-			list);
-	});
-var $author$project$Markdown$isOrderedItem = function (trimmed) {
-	var _v0 = A2($selm$core$String$indexes, '. ', trimmed);
-	if (_v0.b) {
-		var i = _v0.a;
-		var prefix = A2($selm$core$String$left, i, trimmed);
-		return (prefix !== '') && A2(
-			$selm$core$List$all,
-			$selm$core$Char$isDigit,
-			$selm$core$String$toList(prefix));
-	} else {
-		return false;
-	}
-};
-var $author$project$Markdown$isUnorderedItem = function (trimmed) {
-	return A2($selm$core$String$startsWith, '* ', trimmed) || A2($selm$core$String$startsWith, '- ', trimmed);
-};
-var $author$project$Markdown$isListItem = F2(
-	function (trimmed, ordered) {
-		return ordered ? $author$project$Markdown$isOrderedItem(trimmed) : $author$project$Markdown$isUnorderedItem(trimmed);
-	});
-var $author$project$Markdown$listItemText = function (trimmed) {
-	if (A2($selm$core$String$startsWith, '* ', trimmed) || A2($selm$core$String$startsWith, '- ', trimmed)) {
-		return A2($selm$core$String$dropLeft, 2, trimmed);
-	} else {
-		var _v0 = A2($selm$core$String$indexes, '. ', trimmed);
-		if (_v0.b) {
-			var i = _v0.a;
-			return A2($selm$core$String$dropLeft, i + 2, trimmed);
-		} else {
-			return trimmed;
-		}
-	}
-};
-var $author$project$Markdown$peekNonBlank = function (lines) {
-	peekNonBlank:
-	while (true) {
-		if (!lines.b) {
-			return $selm$core$Maybe$Nothing;
-		} else {
-			var line = lines.a;
-			var rest = lines.b;
-			var trimmed = $selm$core$String$trim(line);
-			if (trimmed === '') {
-				var $temp$lines = rest;
-				lines = $temp$lines;
-				continue peekNonBlank;
-			} else {
-				return $selm$core$Maybe$Just(trimmed);
-			}
-		}
-	}
-};
-var $author$project$Markdown$isFence = function (trimmed) {
-	return _Utils_eq(trimmed, $author$project$Markdown$fence) || A2($selm$core$String$startsWith, $author$project$Markdown$fence, trimmed);
-};
-var $selm$html$Html$pre = _VirtualDom_node('pre');
-var $author$project$Highlight$render = function (token) {
-	var text = token.text;
-	var _v0 = token.kind;
-	switch (_v0.$) {
-		case 'Plain':
-			return $selm$html$Html$text(text);
-		case 'Keyword':
-			return A2(
-				$selm$html$Html$span,
-				_List_fromArray(
-					[
-						$selm$html$Html$Attributes$class('tok-kw')
-					]),
-				_List_fromArray(
-					[
-						$selm$html$Html$text(text)
-					]));
-		case 'TypeName':
-			return A2(
-				$selm$html$Html$span,
-				_List_fromArray(
-					[
-						$selm$html$Html$Attributes$class('tok-type')
-					]),
-				_List_fromArray(
-					[
-						$selm$html$Html$text(text)
-					]));
-		case 'Ident':
-			return A2(
-				$selm$html$Html$span,
-				_List_fromArray(
-					[
-						$selm$html$Html$Attributes$class('tok-ident')
-					]),
-				_List_fromArray(
-					[
-						$selm$html$Html$text(text)
-					]));
-		case 'StringLit':
-			return A2(
-				$selm$html$Html$span,
-				_List_fromArray(
-					[
-						$selm$html$Html$Attributes$class('tok-str')
-					]),
-				_List_fromArray(
-					[
-						$selm$html$Html$text(text)
-					]));
-		case 'Number':
-			return A2(
-				$selm$html$Html$span,
-				_List_fromArray(
-					[
-						$selm$html$Html$Attributes$class('tok-num')
-					]),
-				_List_fromArray(
-					[
-						$selm$html$Html$text(text)
-					]));
-		case 'Comment':
-			return A2(
-				$selm$html$Html$span,
-				_List_fromArray(
-					[
-						$selm$html$Html$Attributes$class('tok-com')
-					]),
-				_List_fromArray(
-					[
-						$selm$html$Html$text(text)
-					]));
-		case 'Operator':
-			return A2(
-				$selm$html$Html$span,
-				_List_fromArray(
-					[
-						$selm$html$Html$Attributes$class('tok-op')
-					]),
-				_List_fromArray(
-					[
-						$selm$html$Html$text(text)
-					]));
-		default:
-			return A2(
-				$selm$html$Html$span,
-				_List_fromArray(
-					[
-						$selm$html$Html$Attributes$class('tok-punct')
-					]),
-				_List_fromArray(
-					[
-						$selm$html$Html$text(text)
-					]));
-	}
-};
-var $author$project$Highlight$Plain = {$: 'Plain'};
-var $author$project$Highlight$Punct = {$: 'Punct'};
-var $author$project$Highlight$Number = {$: 'Number'};
-var $author$project$Highlight$Comment = {$: 'Comment'};
-var $author$project$Highlight$isDigit = function (ch) {
-	return A2($selm$core$String$contains, ch, '0123456789');
-};
-var $author$project$Highlight$isSpace = function (ch) {
-	return (ch === ' ') || ((ch === '\u0009') || ((ch === '\u000A') || (ch === '\u000D')));
-};
-var $author$project$Highlight$Operator = {$: 'Operator'};
-var $selm$core$String$append = _String_append;
-var $author$project$Highlight$takeUntilNewline = F2(
-	function (acc, source) {
-		takeUntilNewline:
-		while (true) {
-			var ch = A2($selm$core$String$left, 1, source);
-			if ($selm$core$String$isEmpty(source)) {
-				return {rest: source, text: acc};
-			} else {
-				if ((ch === '\u000A') || (ch === '\u000D')) {
-					return {rest: source, text: acc};
-				} else {
-					var $temp$acc = A2($selm$core$String$append, acc, ch),
-						$temp$source = A2($selm$core$String$dropLeft, 1, source);
-					acc = $temp$acc;
-					source = $temp$source;
-					continue takeUntilNewline;
-				}
-			}
-		}
-	});
-var $author$project$Highlight$takeLine = function (source) {
-	return A2($author$project$Highlight$takeUntilNewline, '', source);
-};
-var $author$project$Highlight$StringLit = {$: 'StringLit'};
-var $author$project$Highlight$Ident = {$: 'Ident'};
-var $author$project$Highlight$Keyword = {$: 'Keyword'};
-var $author$project$Highlight$TypeName = {$: 'TypeName'};
-var $selm$core$List$member = F2(
-	function (x, xs) {
-		return A2(
-			$selm$core$List$any,
-			function (a) {
-				return _Utils_eq(a, x);
-			},
-			xs);
-	});
-var $author$project$Highlight$isKeyword = function (name) {
-	return A2(
-		$selm$core$List$member,
-		name,
-		_List_fromArray(
-			['alias', 'as', 'case', 'database', 'else', 'elixir', 'erlang', 'exposing', 'if', 'import', 'in', 'let', 'migration', 'module', 'of', 'port', 'then', 'type']));
-};
-var $author$project$Highlight$isUpper = function (ch) {
-	return A2($selm$core$String$contains, ch, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ');
-};
-var $author$project$Highlight$startsUpper = function (name) {
-	return $author$project$Highlight$isUpper(
-		A2($selm$core$String$left, 1, name));
-};
-var $author$project$Highlight$identKind = function (name) {
-	return $author$project$Highlight$isKeyword(name) ? $author$project$Highlight$Keyword : ($author$project$Highlight$startsUpper(name) ? $author$project$Highlight$TypeName : $author$project$Highlight$Ident);
-};
-var $author$project$Highlight$isLower = function (ch) {
-	return A2($selm$core$String$contains, ch, 'abcdefghijklmnopqrstuvwxyz');
-};
-var $author$project$Highlight$isLetter = function (ch) {
-	return $author$project$Highlight$isLower(ch) || $author$project$Highlight$isUpper(ch);
-};
-var $author$project$Highlight$isIdentCont = function (ch) {
-	return $author$project$Highlight$isLetter(ch) || ($author$project$Highlight$isDigit(ch) || (ch === '_'));
-};
-var $author$project$Highlight$takeIdentHelp = F2(
-	function (acc, source) {
-		takeIdentHelp:
-		while (true) {
-			var ch = A2($selm$core$String$left, 1, source);
-			if ($selm$core$String$isEmpty(source)) {
-				return {rest: source, text: acc};
-			} else {
-				if ($author$project$Highlight$isIdentCont(ch)) {
-					var $temp$acc = A2($selm$core$String$append, acc, ch),
-						$temp$source = A2($selm$core$String$dropLeft, 1, source);
-					acc = $temp$acc;
-					source = $temp$source;
-					continue takeIdentHelp;
-				} else {
-					return {rest: source, text: acc};
-				}
-			}
-		}
-	});
-var $author$project$Highlight$takeIdent = function (source) {
-	return A2($author$project$Highlight$takeIdentHelp, '', source);
-};
-var $author$project$Highlight$isNumberCont = function (ch) {
-	return $author$project$Highlight$isDigit(ch) || ((ch === '.') || (ch === '_'));
-};
-var $author$project$Highlight$takeNumberHelp = F2(
-	function (acc, source) {
-		takeNumberHelp:
-		while (true) {
-			var ch = A2($selm$core$String$left, 1, source);
-			if ($selm$core$String$isEmpty(source)) {
-				return {rest: source, text: acc};
-			} else {
-				if ($author$project$Highlight$isNumberCont(ch)) {
-					var $temp$acc = A2($selm$core$String$append, acc, ch),
-						$temp$source = A2($selm$core$String$dropLeft, 1, source);
-					acc = $temp$acc;
-					source = $temp$source;
-					continue takeNumberHelp;
-				} else {
-					return {rest: source, text: acc};
-				}
-			}
-		}
-	});
-var $author$project$Highlight$takeNumber = function (source) {
-	return A2($author$project$Highlight$takeNumberHelp, '', source);
-};
-var $author$project$Highlight$takeSpacesHelp = F2(
-	function (acc, source) {
-		takeSpacesHelp:
-		while (true) {
-			var ch = A2($selm$core$String$left, 1, source);
-			if ($selm$core$String$isEmpty(source)) {
-				return {rest: source, text: acc};
-			} else {
-				if ($author$project$Highlight$isSpace(ch)) {
-					var $temp$acc = A2($selm$core$String$append, acc, ch),
-						$temp$source = A2($selm$core$String$dropLeft, 1, source);
-					acc = $temp$acc;
-					source = $temp$source;
-					continue takeSpacesHelp;
-				} else {
-					return {rest: source, text: acc};
-				}
-			}
-		}
-	});
-var $author$project$Highlight$takeSpaces = function (source) {
-	return A2($author$project$Highlight$takeSpacesHelp, '', source);
-};
-var $author$project$Highlight$takeStringBody = F2(
-	function (acc, source) {
-		takeStringBody:
-		while (true) {
-			if ($selm$core$String$isEmpty(source)) {
-				return {rest: '', text: acc};
-			} else {
-				if (A2($selm$core$String$startsWith, '\u0022', source)) {
-					return {
-						rest: A2($selm$core$String$dropLeft, 1, source),
-						text: A2($selm$core$String$append, acc, '\u0022')
-					};
-				} else {
-					if (A2($selm$core$String$startsWith, '\u005C', source)) {
-						var escape = A2($selm$core$String$left, 2, source);
-						if ($selm$core$String$length(escape) === 2) {
-							var $temp$acc = A2($selm$core$String$append, acc, escape),
-								$temp$source = A2($selm$core$String$dropLeft, 2, source);
-							acc = $temp$acc;
-							source = $temp$source;
-							continue takeStringBody;
-						} else {
-							return {
-								rest: '',
-								text: A2($selm$core$String$append, acc, escape)
-							};
-						}
-					} else {
-						var $temp$acc = A2(
-							$selm$core$String$append,
-							acc,
-							A2($selm$core$String$left, 1, source)),
-							$temp$source = A2($selm$core$String$dropLeft, 1, source);
-						acc = $temp$acc;
-						source = $temp$source;
-						continue takeStringBody;
-					}
-				}
-			}
-		}
-	});
-var $author$project$Highlight$takeString = function (source) {
-	return A2(
-		$author$project$Highlight$takeStringBody,
-		'\u0022',
-		A2($selm$core$String$dropLeft, 1, source));
-};
-var $author$project$Highlight$takeCharLit = function (source) {
-	return A2($selm$core$String$startsWith, '\u0027\u005C', source) ? {
-		rest: A2($selm$core$String$dropLeft, 4, source),
-		text: A2($selm$core$String$left, 4, source)
-	} : {
-		rest: A2($selm$core$String$dropLeft, 3, source),
-		text: A2($selm$core$String$left, 3, source)
-	};
-};
-var $author$project$Highlight$isIdentStart = function (ch) {
-	return $author$project$Highlight$isLetter(ch) || (ch === '_');
-};
-var $selm$core$List$drop = F2(
-	function (n, list) {
-		drop:
-		while (true) {
-			if (n <= 0) {
-				return list;
-			} else {
-				if (!list.b) {
-					return list;
-				} else {
-					var x = list.a;
-					var xs = list.b;
-					var $temp$n = n - 1,
-						$temp$list = xs;
-					n = $temp$n;
-					list = $temp$list;
-					continue drop;
-				}
-			}
-		}
-	});
-var $author$project$Highlight$longestPrefix = F2(
-	function (source, ops) {
-		longestPrefix:
-		while (true) {
-			var _v0 = $selm$core$List$head(ops);
-			if (_v0.$ === 'Nothing') {
-				return $selm$core$Maybe$Nothing;
-			} else {
-				var op = _v0.a;
-				if (A2($selm$core$String$startsWith, op, source)) {
-					return $selm$core$Maybe$Just(
-						{
-							rest: A2(
-								$selm$core$String$dropLeft,
-								$selm$core$String$length(op),
-								source),
-							text: op
-						});
-				} else {
-					var $temp$source = source,
-						$temp$ops = A2($selm$core$List$drop, 1, ops);
-					source = $temp$source;
-					ops = $temp$ops;
-					continue longestPrefix;
-				}
-			}
-		}
-	});
-var $author$project$Highlight$takeOperator = function (source) {
-	return A2(
-		$author$project$Highlight$longestPrefix,
-		source,
-		_List_fromArray(
-			[':=', '->', '<-', '|>', '<|', '>>', '<<', '::', '++', '==', '/=', '<=', '>=', '&&', '||', '//', '\u005C', '|', '=', ':', '+', '-', '*', '/', '^', '<', '>', '.']));
-};
-var $author$project$Highlight$takeBlockCommentBody = F2(
-	function (source, depth) {
-		if ($selm$core$String$isEmpty(source)) {
-			return {rest: '', text: ''};
-		} else {
-			if (A2($selm$core$String$startsWith, '-}', source)) {
-				if (depth === 1) {
-					return {
-						rest: A2($selm$core$String$dropLeft, 2, source),
-						text: '-}'
-					};
-				} else {
-					var scan = A2(
-						$author$project$Highlight$takeBlockCommentBody,
-						A2($selm$core$String$dropLeft, 2, source),
-						depth - 1);
-					return {
-						rest: scan.rest,
-						text: A2($selm$core$String$append, '-}', scan.text)
-					};
-				}
-			} else {
-				if (A2($selm$core$String$startsWith, '{-', source)) {
-					var scan = A2(
-						$author$project$Highlight$takeBlockCommentBody,
-						A2($selm$core$String$dropLeft, 2, source),
-						depth + 1);
-					return {
-						rest: scan.rest,
-						text: A2($selm$core$String$append, '{-', scan.text)
-					};
-				} else {
-					var scan = A2(
-						$author$project$Highlight$takeBlockCommentBody,
-						A2($selm$core$String$dropLeft, 1, source),
-						depth);
-					var ch = A2($selm$core$String$left, 1, source);
-					return {
-						rest: scan.rest,
-						text: A2($selm$core$String$append, ch, scan.text)
-					};
-				}
-			}
-		}
-	});
-var $author$project$Highlight$takeBlockComment = function (source) {
-	var scan = A2(
-		$author$project$Highlight$takeBlockCommentBody,
-		A2($selm$core$String$dropLeft, 2, source),
-		1);
-	return {
-		rest: scan.rest,
-		text: A2($selm$core$String$append, '{-', scan.text)
-	};
-};
-var $author$project$Highlight$tokenize = F2(
-	function (source, acc) {
-		tokenize:
-		while (true) {
-			if ($selm$core$String$isEmpty(source)) {
-				return $selm$core$List$reverse(acc);
-			} else {
-				if (A2($selm$core$String$startsWith, '--', source)) {
-					var scan = $author$project$Highlight$takeLine(source);
-					var $temp$source = scan.rest,
-						$temp$acc = A2(
-						$selm$core$List$cons,
-						{kind: $author$project$Highlight$Comment, text: scan.text},
-						acc);
-					source = $temp$source;
-					acc = $temp$acc;
-					continue tokenize;
-				} else {
-					if (A2($selm$core$String$startsWith, '#', source)) {
-						var scan = $author$project$Highlight$takeLine(source);
-						var $temp$source = scan.rest,
-							$temp$acc = A2(
-							$selm$core$List$cons,
-							{kind: $author$project$Highlight$Comment, text: scan.text},
-							acc);
-						source = $temp$source;
-						acc = $temp$acc;
-						continue tokenize;
-					} else {
-						if (A2($selm$core$String$startsWith, '{-', source)) {
-							var scan = $author$project$Highlight$takeBlockComment(source);
-							var $temp$source = scan.rest,
-								$temp$acc = A2(
-								$selm$core$List$cons,
-								{kind: $author$project$Highlight$Comment, text: scan.text},
-								acc);
-							source = $temp$source;
-							acc = $temp$acc;
-							continue tokenize;
-						} else {
-							if (A2($selm$core$String$startsWith, '\u0022', source)) {
-								var scan = $author$project$Highlight$takeString(source);
-								var $temp$source = scan.rest,
-									$temp$acc = A2(
-									$selm$core$List$cons,
-									{kind: $author$project$Highlight$StringLit, text: scan.text},
-									acc);
-								source = $temp$source;
-								acc = $temp$acc;
-								continue tokenize;
-							} else {
-								if (A2($selm$core$String$startsWith, '\u0027', source)) {
-									var scan = $author$project$Highlight$takeCharLit(source);
-									var $temp$source = scan.rest,
-										$temp$acc = A2(
-										$selm$core$List$cons,
-										{kind: $author$project$Highlight$StringLit, text: scan.text},
-										acc);
-									source = $temp$source;
-									acc = $temp$acc;
-									continue tokenize;
-								} else {
-									var rest = A2($selm$core$String$dropLeft, 1, source);
-									var ch = A2($selm$core$String$left, 1, source);
-									if ($author$project$Highlight$isSpace(ch)) {
-										var scan = $author$project$Highlight$takeSpaces(source);
-										var $temp$source = scan.rest,
-											$temp$acc = A2(
-											$selm$core$List$cons,
-											{kind: $author$project$Highlight$Plain, text: scan.text},
-											acc);
-										source = $temp$source;
-										acc = $temp$acc;
-										continue tokenize;
-									} else {
-										if ($author$project$Highlight$isIdentStart(ch)) {
-											var scan = $author$project$Highlight$takeIdent(source);
-											var $temp$source = scan.rest,
-												$temp$acc = A2(
-												$selm$core$List$cons,
-												{
-													kind: $author$project$Highlight$identKind(scan.text),
-													text: scan.text
-												},
-												acc);
-											source = $temp$source;
-											acc = $temp$acc;
-											continue tokenize;
-										} else {
-											if ($author$project$Highlight$isDigit(ch)) {
-												var scan = $author$project$Highlight$takeNumber(source);
-												var $temp$source = scan.rest,
-													$temp$acc = A2(
-													$selm$core$List$cons,
-													{kind: $author$project$Highlight$Number, text: scan.text},
-													acc);
-												source = $temp$source;
-												acc = $temp$acc;
-												continue tokenize;
-											} else {
-												var _v0 = $author$project$Highlight$takeOperator(source);
-												if (_v0.$ === 'Just') {
-													var scan = _v0.a;
-													var $temp$source = scan.rest,
-														$temp$acc = A2(
-														$selm$core$List$cons,
-														{kind: $author$project$Highlight$Operator, text: scan.text},
-														acc);
-													source = $temp$source;
-													acc = $temp$acc;
-													continue tokenize;
-												} else {
-													var $temp$source = rest,
-														$temp$acc = A2(
-														$selm$core$List$cons,
-														{kind: $author$project$Highlight$Punct, text: ch},
-														acc);
-													source = $temp$source;
-													acc = $temp$acc;
-													continue tokenize;
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-		}
-	});
-var $author$project$Highlight$selm = function (source) {
-	return A2(
-		$selm$core$List$map,
-		$author$project$Highlight$render,
-		A2($author$project$Highlight$tokenize, source, _List_Nil));
-};
-var $author$project$Markdown$highlightLang = F2(
-	function (lang, source) {
-		var normalized = $selm$core$String$toLower(lang);
-		return ((normalized === 'selm') || (normalized === 'elm')) ? $author$project$Highlight$selm(source) : _List_fromArray(
-			[
-				$selm$html$Html$text(source)
-			]);
-	});
-var $author$project$Markdown$codeBlock = F2(
-	function (lang, source) {
-		return A2(
-			$selm$html$Html$pre,
-			_List_fromArray(
-				[
-					$selm$html$Html$Attributes$class('code-block')
-				]),
-			_List_fromArray(
-				[
-					A2(
-					$selm$html$Html$code,
-					_List_Nil,
-					A2($author$project$Markdown$highlightLang, lang, source))
-				]));
-	});
-var $selm$core$String$words = _String_words;
-var $author$project$Markdown$fenceLang = function (trimmed) {
-	var _v0 = $selm$core$String$words(
-		$selm$core$String$trim(
-			A2(
-				$selm$core$String$dropLeft,
-				$selm$core$String$length($author$project$Markdown$fence),
-				trimmed)));
-	if (_v0.b) {
-		var first = _v0.a;
-		return first;
-	} else {
-		return '';
-	}
-};
-var $author$project$Markdown$takeFence = F2(
-	function (lines, acc) {
-		takeFence:
-		while (true) {
-			if (!lines.b) {
-				return {
-					code: A2(
-						$selm$core$String$join,
-						'\u000A',
-						$selm$core$List$reverse(acc)),
-					rest: _List_Nil
-				};
-			} else {
-				var line = lines.a;
-				var rest = lines.b;
-				var trimmed = $selm$core$String$trim(line);
-				if (_Utils_eq(trimmed, $author$project$Markdown$fence) || A2($selm$core$String$startsWith, $author$project$Markdown$fence, trimmed)) {
-					return {
-						code: A2(
-							$selm$core$String$join,
-							'\u000A',
-							$selm$core$List$reverse(acc)),
-						rest: rest
-					};
-				} else {
-					var $temp$lines = rest,
-						$temp$acc = A2($selm$core$List$cons, line, acc);
-					lines = $temp$lines;
-					acc = $temp$acc;
-					continue takeFence;
-				}
-			}
-		}
-	});
-var $author$project$Markdown$takeListItemBody = F2(
-	function (lines, contentAcc) {
-		takeListItemBody:
-		while (true) {
-			if (!lines.b) {
-				return {rest: _List_Nil, content: contentAcc};
-			} else {
-				var line = lines.a;
-				var rest = lines.b;
-				var trimmed = $selm$core$String$trim(line);
-				if (trimmed === '') {
-					var _v1 = $author$project$Markdown$peekNonBlank(rest);
-					if (_v1.$ === 'Just') {
-						var next = _v1.a;
-						if ($author$project$Markdown$isFence(next)) {
-							var $temp$lines = rest,
-								$temp$contentAcc = contentAcc;
-							lines = $temp$lines;
-							contentAcc = $temp$contentAcc;
-							continue takeListItemBody;
-						} else {
-							return {rest: lines, content: contentAcc};
-						}
-					} else {
-						return {rest: rest, content: contentAcc};
-					}
-				} else {
-					if ($author$project$Markdown$isFence(trimmed)) {
-						var taken = A2($author$project$Markdown$takeFence, rest, _List_Nil);
-						var $temp$lines = taken.rest,
-							$temp$contentAcc = A2(
-							$selm$core$List$cons,
-							A2(
-								$author$project$Markdown$codeBlock,
-								$author$project$Markdown$fenceLang(trimmed),
-								taken.code),
-							contentAcc);
-						lines = $temp$lines;
-						contentAcc = $temp$contentAcc;
-						continue takeListItemBody;
-					} else {
-						return {rest: lines, content: contentAcc};
-					}
-				}
-			}
-		}
-	});
-var $author$project$Markdown$takeList = F3(
-	function (lines, ordered, acc) {
-		takeList:
-		while (true) {
-			if (!lines.b) {
-				return {rest: _List_Nil, items: acc};
-			} else {
-				var line = lines.a;
-				var rest = lines.b;
-				var trimmed = $selm$core$String$trim(line);
-				if (A2($author$project$Markdown$isListItem, trimmed, ordered)) {
-					var taken = A2($author$project$Markdown$takeListItemBody, rest, _List_Nil);
-					var $temp$lines = taken.rest,
-						$temp$ordered = ordered,
-						$temp$acc = A2(
-						$selm$core$List$cons,
-						A2(
-							$selm$html$Html$li,
-							_List_Nil,
-							_Utils_ap(
-								$author$project$Markdown$inline(
-									$author$project$Markdown$listItemText(trimmed)),
-								$selm$core$List$reverse(taken.content))),
-						acc);
-					lines = $temp$lines;
-					ordered = $temp$ordered;
-					acc = $temp$acc;
-					continue takeList;
-				} else {
-					if (trimmed === '') {
-						var _v1 = $author$project$Markdown$peekNonBlank(rest);
-						if (_v1.$ === 'Just') {
-							var next = _v1.a;
-							if (A2($author$project$Markdown$isListItem, next, ordered)) {
-								var $temp$lines = rest,
-									$temp$ordered = ordered,
-									$temp$acc = acc;
-								lines = $temp$lines;
-								ordered = $temp$ordered;
-								acc = $temp$acc;
-								continue takeList;
-							} else {
-								return {rest: rest, items: acc};
-							}
-						} else {
-							return {rest: rest, items: acc};
-						}
-					} else {
-						return {rest: lines, items: acc};
-					}
-				}
-			}
-		}
-	});
-var $author$project$Markdown$takeQuote = F2(
-	function (lines, acc) {
-		takeQuote:
-		while (true) {
-			if (!lines.b) {
-				return {
-					rest: _List_Nil,
-					lines: $selm$core$List$reverse(acc)
-				};
-			} else {
-				var line = lines.a;
-				var rest = lines.b;
-				var trimmed = $selm$core$String$trim(line);
-				if ($author$project$Markdown$isQuote(trimmed)) {
-					var $temp$lines = rest,
-						$temp$acc = A2(
-						$selm$core$List$cons,
-						$selm$core$String$trim(
-							A2($selm$core$String$dropLeft, 1, trimmed)),
-						acc);
-					lines = $temp$lines;
-					acc = $temp$acc;
-					continue takeQuote;
-				} else {
-					return {
-						rest: lines,
-						lines: $selm$core$List$reverse(acc)
-					};
-				}
-			}
-		}
-	});
-var $selm$html$Html$blockquote = _VirtualDom_node('blockquote');
-var $selm$html$Html$h4 = _VirtualDom_node('h4');
-var $author$project$Markdown$headingText = function (trimmed) {
-	return A2($selm$core$String$startsWith, '#### ', trimmed) ? A2($selm$core$String$dropLeft, 5, trimmed) : (A2($selm$core$String$startsWith, '### ', trimmed) ? A2($selm$core$String$dropLeft, 4, trimmed) : (A2($selm$core$String$startsWith, '## ', trimmed) ? A2($selm$core$String$dropLeft, 3, trimmed) : (A2($selm$core$String$startsWith, '# ', trimmed) ? A2($selm$core$String$dropLeft, 2, trimmed) : trimmed)));
-};
-var $author$project$Markdown$headingLevel = function (trimmed) {
-	return A2($selm$core$String$startsWith, '#### ', trimmed) ? 4 : (A2($selm$core$String$startsWith, '### ', trimmed) ? 3 : (A2($selm$core$String$startsWith, '## ', trimmed) ? 2 : 1));
-};
-var $author$project$Markdown$headingHtml = function (trimmed) {
-	var level = $author$project$Markdown$headingLevel(trimmed);
-	var kids = $author$project$Markdown$inline(
-		$author$project$Markdown$headingText(trimmed));
-	return (level === 1) ? A2($selm$html$Html$h1, _List_Nil, kids) : ((level === 2) ? A2($selm$html$Html$h2, _List_Nil, kids) : ((level === 3) ? A2($selm$html$Html$h3, _List_Nil, kids) : A2($selm$html$Html$h4, _List_Nil, kids)));
-};
-var $author$project$Markdown$isAtxHeading = function (trimmed) {
-	return A2($selm$core$String$startsWith, '# ', trimmed) || (A2($selm$core$String$startsWith, '## ', trimmed) || (A2($selm$core$String$startsWith, '### ', trimmed) || A2($selm$core$String$startsWith, '#### ', trimmed)));
-};
-var $author$project$Markdown$takeParagraph = F2(
-	function (lines, acc) {
-		takeParagraph:
-		while (true) {
-			if (!lines.b) {
-				return {
-					rest: _List_Nil,
-					text: A2(
-						$selm$core$String$join,
-						' ',
-						$selm$core$List$reverse(acc))
-				};
-			} else {
-				var line = lines.a;
-				var rest = lines.b;
-				var trimmed = $selm$core$String$trim(line);
-				if ((trimmed === '') || (_Utils_eq(trimmed, $author$project$Markdown$fence) || (A2($selm$core$String$startsWith, $author$project$Markdown$fence, trimmed) || ($author$project$Markdown$isAtxHeading(trimmed) || ($author$project$Markdown$isQuote(trimmed) || ($author$project$Markdown$isUnorderedItem(trimmed) || $author$project$Markdown$isOrderedItem(trimmed))))))) {
-					return {
-						rest: lines,
-						text: A2(
-							$selm$core$String$join,
-							' ',
-							$selm$core$List$reverse(acc))
-					};
-				} else {
-					var $temp$lines = rest,
-						$temp$acc = A2($selm$core$List$cons, line, acc);
-					lines = $temp$lines;
-					acc = $temp$acc;
-					continue takeParagraph;
-				}
-			}
-		}
-	});
-var $author$project$Markdown$blocks = F2(
-	function (lines, acc) {
-		blocks:
-		while (true) {
-			if (!lines.b) {
-				return acc;
-			} else {
-				var line = lines.a;
-				var rest = lines.b;
-				var trimmed = $selm$core$String$trim(line);
-				if (_Utils_eq(trimmed, $author$project$Markdown$fence) || A2($selm$core$String$startsWith, $author$project$Markdown$fence, trimmed)) {
-					var taken = A2($author$project$Markdown$takeFence, rest, _List_Nil);
-					var $temp$lines = taken.rest,
-						$temp$acc = A2(
-						$selm$core$List$cons,
-						A2(
-							$author$project$Markdown$codeBlock,
-							$author$project$Markdown$fenceLang(trimmed),
-							taken.code),
-						acc);
-					lines = $temp$lines;
-					acc = $temp$acc;
-					continue blocks;
-				} else {
-					if ($author$project$Markdown$isAtxHeading(trimmed)) {
-						var $temp$lines = rest,
-							$temp$acc = A2(
-							$selm$core$List$cons,
-							$author$project$Markdown$headingHtml(trimmed),
-							acc);
-						lines = $temp$lines;
-						acc = $temp$acc;
-						continue blocks;
-					} else {
-						if ($author$project$Markdown$isQuote(trimmed)) {
-							var taken = A2($author$project$Markdown$takeQuote, lines, _List_Nil);
-							var $temp$lines = taken.rest,
-								$temp$acc = A2(
-								$selm$core$List$cons,
-								$author$project$Markdown$quoteHtml(taken.lines),
-								acc);
-							lines = $temp$lines;
-							acc = $temp$acc;
-							continue blocks;
-						} else {
-							if ($author$project$Markdown$isUnorderedItem(trimmed)) {
-								var taken = A3($author$project$Markdown$takeList, lines, false, _List_Nil);
-								var $temp$lines = taken.rest,
-									$temp$acc = A2(
-									$selm$core$List$cons,
-									A2(
-										$selm$html$Html$ul,
-										_List_Nil,
-										$selm$core$List$reverse(taken.items)),
-									acc);
-								lines = $temp$lines;
-								acc = $temp$acc;
-								continue blocks;
-							} else {
-								if ($author$project$Markdown$isOrderedItem(trimmed)) {
-									var taken = A3($author$project$Markdown$takeList, lines, true, _List_Nil);
-									var $temp$lines = taken.rest,
-										$temp$acc = A2(
-										$selm$core$List$cons,
-										A2(
-											$selm$html$Html$ol,
-											_List_Nil,
-											$selm$core$List$reverse(taken.items)),
-										acc);
-									lines = $temp$lines;
-									acc = $temp$acc;
-									continue blocks;
-								} else {
-									if (trimmed === '') {
-										var $temp$lines = rest,
-											$temp$acc = acc;
-										lines = $temp$lines;
-										acc = $temp$acc;
-										continue blocks;
-									} else {
-										var taken = A2($author$project$Markdown$takeParagraph, lines, _List_Nil);
-										var $temp$lines = taken.rest,
-											$temp$acc = A2(
-											$selm$core$List$cons,
-											A2(
-												$selm$html$Html$p,
-												_List_Nil,
-												$author$project$Markdown$inline(taken.text)),
-											acc);
-										lines = $temp$lines;
-										acc = $temp$acc;
-										continue blocks;
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-		}
-	});
-var $author$project$Markdown$quoteHtml = function (quoteLines) {
-	return A2(
-		$selm$html$Html$blockquote,
-		_List_Nil,
-		$selm$core$List$reverse(
-			A2($author$project$Markdown$blocks, quoteLines, _List_Nil)));
-};
-var $author$project$Markdown$takeUntilClose = F2(
-	function (lines, acc) {
-		takeUntilClose:
-		while (true) {
-			if (!lines.b) {
-				return $selm$core$Maybe$Nothing;
-			} else {
-				var line = lines.a;
-				var rest = lines.b;
-				if ($selm$core$String$trim(line) === '---') {
-					return $selm$core$Maybe$Just(
-						A2(
-							$selm$core$String$join,
-							'\u000A',
-							$selm$core$List$reverse(acc)));
-				} else {
-					var $temp$lines = rest,
-						$temp$acc = A2($selm$core$List$cons, line, acc);
-					lines = $temp$lines;
-					acc = $temp$acc;
-					continue takeUntilClose;
-				}
-			}
-		}
-	});
-var $author$project$Markdown$frontmatter = function (raw) {
-	var lines = $selm$core$String$lines(raw);
-	if (lines.b) {
-		var first = lines.a;
-		var rest = lines.b;
-		return ($selm$core$String$trim(first) === '---') ? A2($author$project$Markdown$takeUntilClose, rest, _List_Nil) : $selm$core$Maybe$Nothing;
-	} else {
-		return $selm$core$Maybe$Nothing;
-	}
-};
-var $selm$core$String$trimLeft = _String_trimLeft;
-var $author$project$Markdown$dropUntilClose = function (lines) {
-	dropUntilClose:
-	while (true) {
-		if (!lines.b) {
-			return _List_Nil;
-		} else {
-			var line = lines.a;
-			var rest = lines.b;
-			if ($selm$core$String$trim(line) === '---') {
-				return rest;
-			} else {
-				var $temp$lines = rest;
-				lines = $temp$lines;
-				continue dropUntilClose;
-			}
-		}
-	}
-};
-var $author$project$Markdown$dropFrontmatter = function (raw) {
-	var lines = $selm$core$String$lines(raw);
-	if (lines.b) {
-		var first = lines.a;
-		var rest = lines.b;
-		return ($selm$core$String$trim(first) === '---') ? $selm$core$String$trimLeft(
-			A2(
-				$selm$core$String$join,
-				'\u000A',
-				$author$project$Markdown$dropUntilClose(rest))) : raw;
-	} else {
-		return raw;
-	}
-};
-var $author$project$Markdown$stripFrontmatter = function (raw) {
-	var _v0 = $author$project$Markdown$frontmatter(raw);
-	if (_v0.$ === 'Just') {
-		return $author$project$Markdown$dropFrontmatter(raw);
-	} else {
-		return raw;
-	}
-};
-var $author$project$Markdown$toHtml = function (source) {
-	return A2(
-		$selm$html$Html$div,
-		_List_fromArray(
-			[
-				$selm$html$Html$Attributes$class('md')
-			]),
-		$selm$core$List$reverse(
-			A2(
-				$author$project$Markdown$blocks,
-				$selm$core$String$lines(
-					$author$project$Markdown$stripFrontmatter(source)),
-				_List_Nil)));
-};
-var $author$project$OpenGraph$Article = {$: 'Article'};
-var $selm$html$Html$textarea = _VirtualDom_node('textarea');
-var $author$project$Pages$Article$page = function (post) {
-	return A2(
-		$author$project$Layout$layout,
-		{path: 'articles/' + (post.id + '.html'), title: post.title, type_: $author$project$OpenGraph$Article, description: post.description},
-		A2(
-			$selm$html$Html$article,
-			_List_fromArray(
-				[
-					$selm$html$Html$Attributes$class('prose')
-				]),
-			_List_fromArray(
-				[
-					A2(
-					$selm$html$Html$p,
-					_List_fromArray(
-						[
-							$selm$html$Html$Attributes$class('back')
-						]),
-					_List_fromArray(
-						[
-							A2(
-							$selm$html$Html$a,
-							_List_fromArray(
-								[
-									$selm$html$Html$Attributes$href('/articles')
-								]),
-							_List_fromArray(
-								[
-									$selm$html$Html$text('← Articles')
-								]))
-						])),
-					A2(
-					$selm$html$Html$h1,
-					_List_Nil,
-					_List_fromArray(
-						[
-							$selm$html$Html$text(post.title)
-						])),
-					A3(
-					$selm$html$Html$node,
-					'time',
-					_List_Nil,
-					_List_fromArray(
-						[
-							$selm$html$Html$text(
-							$author$project$ArticlesData$formatDate(post.date))
-						])),
-					A2(
-					$selm$html$Html$div,
-					_List_fromArray(
-						[
-							$selm$html$Html$Attributes$class('article-body')
-						]),
-					_List_fromArray(
-						[
-							$author$project$Markdown$toHtml(post.body)
-						])),
-					A2(
-					$selm$html$Html$section,
-					_List_fromArray(
-						[
-							$selm$html$Html$Attributes$class('comments'),
-							$selm$html$Html$Attributes$id('comments'),
-							A2($selm$html$Html$Attributes$attribute, 'data-article-id', post.id)
-						]),
-					_List_fromArray(
-						[
-							A2(
-							$selm$html$Html$h2,
-							_List_Nil,
-							_List_fromArray(
-								[
-									$selm$html$Html$text('Comments')
-								])),
-							A2(
-							$selm$html$Html$p,
-							_List_fromArray(
-								[
-									$selm$html$Html$Attributes$class('comments-status'),
-									$selm$html$Html$Attributes$id('comments-status'),
-									A2($selm$html$Html$Attributes$attribute, 'aria-live', 'polite')
-								]),
-							_List_Nil),
-							A2(
-							$selm$html$Html$div,
-							_List_fromArray(
-								[
-									$selm$html$Html$Attributes$class('comments-list'),
-									$selm$html$Html$Attributes$id('comments-list')
-								]),
-							_List_Nil),
-							A2(
-							$selm$html$Html$form,
-							_List_fromArray(
-								[
-									$selm$html$Html$Attributes$id('comment-form'),
-									$selm$html$Html$Attributes$class('comment-form'),
-									$selm$html$Html$Attributes$method('post'),
-									$selm$html$Html$Attributes$action('/api/comments/' + post.id)
-								]),
-							_List_fromArray(
-								[
-									A2(
-									$selm$html$Html$label,
-									_List_fromArray(
-										[
-											$selm$html$Html$Attributes$for('comment-author')
-										]),
-									_List_fromArray(
-										[
-											$selm$html$Html$text('Name')
-										])),
-									A2(
-									$selm$html$Html$input,
-									_List_fromArray(
-										[
-											$selm$html$Html$Attributes$id('comment-author'),
-											$selm$html$Html$Attributes$name('author'),
-											$selm$html$Html$Attributes$type_('text'),
-											A2($selm$html$Html$Attributes$attribute, 'required', ''),
-											A2($selm$html$Html$Attributes$attribute, 'maxlength', '80'),
-											A2($selm$html$Html$Attributes$attribute, 'autocomplete', 'nickname')
-										]),
-									_List_Nil),
-									A2(
-									$selm$html$Html$label,
-									_List_fromArray(
-										[
-											$selm$html$Html$Attributes$for('comment-body')
-										]),
-									_List_fromArray(
-										[
-											$selm$html$Html$text('Comment')
-										])),
-									A2(
-									$selm$html$Html$textarea,
-									_List_fromArray(
-										[
-											$selm$html$Html$Attributes$id('comment-body'),
-											$selm$html$Html$Attributes$name('body'),
-											A2($selm$html$Html$Attributes$attribute, 'required', ''),
-											A2($selm$html$Html$Attributes$attribute, 'rows', '4'),
-											A2($selm$html$Html$Attributes$attribute, 'maxlength', '4000')
-										]),
-									_List_Nil),
-									A2(
-									$selm$html$Html$button,
-									_List_fromArray(
-										[
-											$selm$html$Html$Attributes$type_('submit')
-										]),
-									_List_fromArray(
-										[
-											$selm$html$Html$text('Post comment')
-										]))
-								])),
-							A2(
-							$selm$html$Html$p,
-							_List_fromArray(
-								[
-									$selm$html$Html$Attributes$class('comments-note')
-								]),
-							_List_fromArray(
-								[
-									$selm$html$Html$text('One comment per article per hour. JavaScript enhances the form; without it the browser posts name/body as form fields.')
-								]))
-						]))
-				])));
-};
 var $author$project$Pages$Articles$articleItem = function (item) {
 	return A2(
 		$selm$html$Html$li,
@@ -12449,35 +12635,6 @@ var $author$project$Pages$Projects$page = function () {
 					A2($selm$core$List$map, $author$project$Pages$Projects$projectCard, projects))
 				])));
 }();
-var $selm$server$Server$html = _Server_html;
-var $selm$html$Html$toDocument = _VirtualDom_toDocument;
-var $author$project$Main$htmlPage = function (view) {
-	return A2(
-		$selm$server$Server$html,
-		200,
-		A3(
-			$selm$core$String$replace,
-			'</body>',
-			'<script src=\u0022/comments.js\u0022 defer></script></body>',
-			$selm$html$Html$toDocument(view)));
-};
-var $author$project$Main$dropHtmlSuffix = function (id) {
-	return A2($selm$core$String$endsWith, '.html', id) ? A2($selm$core$String$dropRight, 5, id) : id;
-};
-var $author$project$Main$articleIdFromPath = function (path) {
-	var prefix = '/articles/';
-	if (A2($selm$core$String$startsWith, prefix, path)) {
-		var rest = $selm$core$String$trim(
-			$author$project$Main$dropHtmlSuffix(
-				A2(
-					$selm$core$String$dropLeft,
-					$selm$core$String$length(prefix),
-					path)));
-		return ((rest === '') || A2($selm$core$String$contains, '/', rest)) ? $selm$core$Maybe$Nothing : $selm$core$Maybe$Just(rest);
-	} else {
-		return $selm$core$Maybe$Nothing;
-	}
-};
 var $author$project$Main$pageResponse = F2(
 	function (path, articles) {
 		switch (path) {
@@ -12498,43 +12655,22 @@ var $author$project$Main$pageResponse = F2(
 			case '/feed.xml':
 				return A2($selm$server$Server$text, 200, $author$project$Feed$xml);
 			default:
-				var _v1 = $author$project$Main$articleIdFromPath(path);
-				if (_v1.$ === 'Just') {
-					var id = _v1.a;
-					var _v2 = A2(
-						$selm$core$List$find,
-						function (post) {
-							return _Utils_eq(post.id, id);
-						},
-						articles);
-					if (_v2.$ === 'Just') {
-						var post = _v2.a;
-						return $author$project$Main$htmlPage(
-							$author$project$Pages$Article$page(post));
-					} else {
-						return A2($selm$server$Server$text, 404, 'not found: ' + path);
-					}
-				} else {
-					return A2($selm$server$Server$text, 404, 'not found: ' + (path + ' (static files come from [assets])'));
-				}
+				return A2($selm$server$Server$text, 404, 'not found: ' + (path + ' (static files come from [assets])'));
 		}
 	});
-var $author$project$Main$commentsArticleId = function (path) {
-	var prefix = '/api/comments/';
+var $author$project$Main$dropHtmlSuffix = function (id) {
+	return A2($selm$core$String$endsWith, '.html', id) ? A2($selm$core$String$dropRight, 5, id) : id;
+};
+var $author$project$Main$articleIdFromPath = function (path) {
+	var prefix = '/articles/';
 	if (A2($selm$core$String$startsWith, prefix, path)) {
 		var rest = $selm$core$String$trim(
-			A2(
-				$selm$core$Maybe$withDefault,
-				'',
-				$selm$core$List$head(
-					A2(
-						$selm$core$String$split,
-						'/',
-						A2(
-							$selm$core$String$dropLeft,
-							$selm$core$String$length(prefix),
-							path)))));
-		return (rest === '') ? $selm$core$Maybe$Nothing : $selm$core$Maybe$Just(rest);
+			$author$project$Main$dropHtmlSuffix(
+				A2(
+					$selm$core$String$dropLeft,
+					$selm$core$String$length(prefix),
+					path)));
+		return ((rest === '') || A2($selm$core$String$contains, '/', rest)) ? $selm$core$Maybe$Nothing : $selm$core$Maybe$Just(rest);
 	} else {
 		return $selm$core$Maybe$Nothing;
 	}
@@ -12543,30 +12679,32 @@ var $author$project$Main$handle = function (request) {
 	var articles = $author$project$Generated$Articles$all;
 	var path = $author$project$Main$normalize(
 		$selm$server$Server$path(request));
-	var _v0 = $author$project$Main$commentsArticleId(path);
+	var _v0 = $author$project$Main$articleIdFromPath(path);
 	if (_v0.$ === 'Just') {
 		var articleId = _v0.a;
-		var _v1 = $selm$fetch$Fetch$method(request);
-		switch (_v1.$) {
-			case 'GET':
-				return A4(
-					$selm$server$Server$callMap,
-					$author$project$CommentBox$subject,
-					5000,
-					function (r) {
-						return A2($author$project$CommentBox$List, articleId, r);
-					},
-					function (msg) {
-						return A2($selm$server$Server$text, 200, msg);
-					});
-			case 'POST':
-				return A2($author$project$Main$postComment, request, articleId);
-			default:
-				return A2($selm$server$Server$text, 405, 'use GET or POST');
+		var _v1 = A2(
+			$selm$core$List$find,
+			function (post) {
+				return _Utils_eq(post.id, articleId);
+			},
+			articles);
+		if (_v1.$ === 'Just') {
+			var post = _v1.a;
+			var _v2 = $selm$fetch$Fetch$method(request);
+			switch (_v2.$) {
+				case 'GET':
+					return $author$project$Main$articleGet(post);
+				case 'POST':
+					return A2($author$project$Main$articlePost, request, post);
+				default:
+					return A2($selm$server$Server$text, 405, 'use GET or POST');
+			}
+		} else {
+			return A2($selm$server$Server$text, 404, 'not found: ' + path);
 		}
 	} else {
-		var _v2 = $selm$fetch$Fetch$method(request);
-		if (_v2.$ === 'GET') {
+		var _v3 = $selm$fetch$Fetch$method(request);
+		if (_v3.$ === 'GET') {
 			return A2($author$project$Main$pageResponse, path, articles);
 		} else {
 			return A2($selm$server$Server$text, 405, 'method not allowed');
