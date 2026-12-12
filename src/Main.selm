@@ -3,9 +3,10 @@ module Main exposing (main)
 {-| Cloudflare Worker: Html SSR pages + Durable Object SQLite comments.
 
 Static binaries (images, CSS, …) come from Wrangler `[assets]`. Matching asset
-paths are served by Cloudflare first; everything else hits this `Server.Program`
-gate. Article comments are SSR'd into `/articles/<id>`; the form POSTs back to
-the same path (no client JavaScript).
+paths are served by Cloudflare first, except `/articles/*` (`run_worker_first`)
+so SSR comments are not shadowed by leftover hybrid HTML assets. Article
+comments are SSR'd into `/articles/<id>`; the form POSTs back to the same path
+(no client JavaScript).
 -}
 
 import ArticlesData exposing (Article)
