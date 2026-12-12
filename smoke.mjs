@@ -1,11 +1,15 @@
 /** Smoke portfolio Worker: Html SSR pages + comment APIs (mock DO; no assets). */
+import fs from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const appUrl = pathToFileURL(path.join(root, "build/js/app.js")).href;
+// Prefer unwrapped bundle for Node smoke (`cloudflare:workers` is Wrangler-only).
+const inner = path.join(root, "build/js/app.inner.js");
+const appPath = fs.existsSync(inner) ? inner : path.join(root, "build/js/app.js");
+const appUrl = pathToFileURL(appPath).href;
 const mod = await import(appUrl);
 const { SelmObject } = mod;
 const worker = mod.default;

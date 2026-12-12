@@ -1,3 +1,5 @@
+/* portfolio-do-wrap */
+import { DurableObject } from "cloudflare:workers";
 const __selmScope = {};
 (function(scope){
 'use strict';
@@ -8301,86 +8303,93 @@ var $selm$server$Server$reply = F3(
 			model,
 			$selm$core$Maybe$Just(value));
 	});
-var $selm$server$Database$Rows$map = _Server_rowsMap;
-var $selm$server$Database$Transaction$map = _Server_txMap;
-var $selm$server$Database$Table$access = _Server_tableAccess;
-var $selm$server$Database$Rows$filter = _Server_rowsFilter;
-var $selm$server$Database$Rows$toList = _Server_rowsToList;
-var $selm$server$Database$Table$tableNamed = _Server_tableNamed;
-var $selm$server$Database$Security$unrestricted = _Server_securityUnrestricted;
-var $author$project$Comments$comments = A2(
-	$selm$server$Database$Table$tableNamed,
-	'comments',
-	{
-		indexes: _List_Nil,
-		primary: function ($) {
-			return $.id;
-		},
-		security: $selm$server$Database$Security$unrestricted,
-		constraints: _List_Nil
+var $selm$server$Database$Sql$query = _Server_sqlQuery;
+var $selm$json$Json$Decode$decodeValue = _Json_run;
+var $selm$json$Json$Decode$map4 = _Json_map4;
+var $selm$json$Json$Decode$field = _Json_decodeField;
+var $author$project$Comments$lineDecoder = A5(
+	$selm$json$Json$Decode$map4,
+	F4(
+		function (id, author, createdAt, body) {
+			return $selm$core$String$fromInt(id) + ('\u0009' + (author + ('\u0009' + (createdAt + ('\u0009' + body)))));
+		}),
+	A2($selm$json$Json$Decode$field, 'id', $selm$json$Json$Decode$int),
+	A2($selm$json$Json$Decode$field, 'author', $selm$json$Json$Decode$string),
+	A2($selm$json$Json$Decode$field, 'created_at', $selm$json$Json$Decode$string),
+	A2($selm$json$Json$Decode$field, 'body', $selm$json$Json$Decode$string));
+var $author$project$Comments$decodeLines = F2(
+	function (rows, acc) {
+		decodeLines:
+		while (true) {
+			if (!rows.b) {
+				return $selm$core$Result$Ok(
+					$selm$core$List$reverse(acc));
+			} else {
+				var row = rows.a;
+				var rest = rows.b;
+				var _v1 = A2($selm$json$Json$Decode$decodeValue, $author$project$Comments$lineDecoder, row);
+				if (_v1.$ === 'Ok') {
+					var line = _v1.a;
+					var $temp$rows = rest,
+						$temp$acc = A2($selm$core$List$cons, line, acc);
+					rows = $temp$rows;
+					acc = $temp$acc;
+					continue decodeLines;
+				} else {
+					var err = _v1.a;
+					return $selm$core$Result$Err(
+						$selm$json$Json$Decode$errorToString(err));
+				}
+			}
+		}
 	});
-var $selm$server$Database$Rows$selectAll = _Server_rowsSelectAll;
-var $author$project$Comments$formatLine = function (comment) {
-	return $selm$core$String$fromInt(comment.id) + ('\u0009' + (comment.author + ('\u0009' + (comment.created_at + ('\u0009' + comment.body)))));
-};
-var $selm$server$Database$Rows$orderByDesc = _Server_rowsOrderByDesc;
-var $selm$server$Database$Repo$transaction = _Server_repoTransaction;
-var $selm$server$Database$Security$Unrestricted = {$: 'Unrestricted'};
 var $author$project$Comments$listLines = function (articleId) {
 	return A2(
 		$author$project$Comments$seq,
 		$author$project$Comments$ensure(_Utils_Tuple0),
-		$selm$server$Database$Repo$transaction(
+		A2(
+			$author$project$Comments$decodeLines,
 			A2(
-				$selm$server$Database$Transaction$map,
-				$selm$server$Database$Rows$toList,
-				$selm$server$Database$Rows$selectAll(
-					A2(
-						$selm$server$Database$Rows$map,
-						$author$project$Comments$formatLine,
-						A2(
-							$selm$server$Database$Rows$orderByDesc,
-							function ($) {
-								return $.created_at;
-							},
-							A2(
-								$selm$server$Database$Rows$filter,
-								function (c) {
-									return _Utils_eq(c.article_id, articleId);
-								},
-								A2($selm$server$Database$Table$access, $author$project$Comments$comments, $selm$server$Database$Security$Unrestricted))))))));
+				$selm$server$Database$Sql$query,
+				'SELECT id, author, body, created_at FROM comments WHERE article_id = ? ORDER BY created_at DESC',
+				_List_fromArray(
+					[
+						$selm$json$Json$Encode$string(articleId)
+					])),
+			_List_Nil));
 };
-var $selm$json$Json$Decode$field = _Json_decodeField;
-var $selm$server$Database$Sql$query = _Server_sqlQuery;
-var $selm$json$Json$Decode$decodeValue = _Json_run;
 var $author$project$Comments$recentCount = F2(
 	function (articleId, clientHash) {
-		var rows = A2(
-			$selm$server$Database$Sql$query,
-			'SELECT COUNT(*) AS n FROM comments WHERE article_id = ? AND client_hash = ? AND created_at > datetime(\u0027now\u0027, \u0027-1 hour\u0027)',
-			_List_fromArray(
-				[
-					$selm$json$Json$Encode$string(articleId),
-					$selm$json$Json$Encode$string(clientHash)
-				]));
-		var _v0 = $author$project$Comments$ensure(_Utils_Tuple0);
-		if (rows.b) {
-			var row = rows.a;
-			var _v2 = A2(
-				$selm$json$Json$Decode$decodeValue,
-				A2($selm$json$Json$Decode$field, 'n', $selm$json$Json$Decode$int),
-				row);
-			if (_v2.$ === 'Ok') {
-				var n = _v2.a;
-				return $selm$core$Result$Ok(n);
-			} else {
-				var err = _v2.a;
-				return $selm$core$Result$Err(
-					$selm$json$Json$Decode$errorToString(err));
-			}
-		} else {
-			return $selm$core$Result$Ok(0);
-		}
+		return A2(
+			$author$project$Comments$seq,
+			$author$project$Comments$ensure(_Utils_Tuple0),
+			function () {
+				var _v0 = A2(
+					$selm$server$Database$Sql$query,
+					'SELECT COUNT(*) AS n FROM comments WHERE article_id = ? AND client_hash = ? AND created_at > datetime(\u0027now\u0027, \u0027-1 hour\u0027)',
+					_List_fromArray(
+						[
+							$selm$json$Json$Encode$string(articleId),
+							$selm$json$Json$Encode$string(clientHash)
+						]));
+				if (_v0.b) {
+					var row = _v0.a;
+					var _v1 = A2(
+						$selm$json$Json$Decode$decodeValue,
+						A2($selm$json$Json$Decode$field, 'n', $selm$json$Json$Decode$int),
+						row);
+					if (_v1.$ === 'Ok') {
+						var n = _v1.a;
+						return $selm$core$Result$Ok(n);
+					} else {
+						var err = _v1.a;
+						return $selm$core$Result$Err(
+							$selm$json$Json$Decode$errorToString(err));
+					}
+				} else {
+					return $selm$core$Result$Ok(0);
+				}
+			}());
 	});
 var $author$project$CommentBox$onMessage = F2(
 	function (msg, nextId) {
@@ -8777,34 +8786,22 @@ var $author$project$Main$isArticleIdChar = function (c) {
 var $author$project$Main$validArticleId = function (id) {
 	return ($selm$core$String$length(id) > 0) && (($selm$core$String$length(id) <= 200) && A2($selm$core$String$all, $author$project$Main$isArticleIdChar, id));
 };
-var $author$project$Main$splitAuthorBody = function (raw) {
-	var _v0 = A2($selm$core$String$split, '\u000A', raw);
-	if (_v0.b) {
-		var first = _v0.a;
-		var rest = _v0.b;
-		return _Utils_Tuple2(
-			$selm$core$String$trim(first),
-			$selm$core$String$trim(
-				A2($selm$core$String$join, '\u000A', rest)));
-	} else {
-		return _Utils_Tuple2('', '');
-	}
-};
-var $author$project$Main$postComment = F2(
-	function (request, articleId) {
-		var clientHash = $author$project$Main$hashClient(request);
-		var raw = $selm$server$Server$bodyText(request);
-		var _v0 = $author$project$Main$splitAuthorBody(raw);
-		var author = _v0.a;
-		var body = _v0.b;
-		return (!$author$project$Main$validArticleId(articleId)) ? A2($selm$server$Server$text, 400, 'invalid article id') : (($selm$core$String$isEmpty(author) || $selm$core$String$isEmpty(body)) ? A2($selm$server$Server$text, 400, 'author and body required') : (($selm$core$String$length(author) > 80) ? A2($selm$server$Server$text, 400, 'author too long') : (($selm$core$String$length(body) > 4000) ? A2($selm$server$Server$text, 400, 'body too long') : A4(
-			$selm$server$Server$callMap,
-			$author$project$CommentBox$subject,
-			5000,
-			function (r) {
-				return A5($author$project$CommentBox$Add, articleId, author, body, clientHash, r);
-			},
-			$author$project$Main$mapAddReply))));
+var $selm$core$String$toLower = _String_toLower;
+var $selm$core$String$contains = _String_contains;
+var $selm$core$String$replace = F3(
+	function (before, after, string) {
+		return A2(
+			$selm$core$String$join,
+			after,
+			A2($selm$core$String$split, before, string));
+	});
+var $selm$core$String$dropLeft = F2(
+	function (n, string) {
+		return (n < 1) ? string : A3(
+			$selm$core$String$slice,
+			n,
+			$selm$core$String$length(string),
+			string);
 	});
 var $selm$core$List$foldrHelper = F4(
 	function (fn, acc, ctr, ls) {
@@ -8861,6 +8858,153 @@ var $selm$core$List$foldr = F3(
 	function (fn, acc, ls) {
 		return A4($selm$core$List$foldrHelper, fn, acc, 0, ls);
 	});
+var $selm$core$List$maybeCons = F3(
+	function (f, mx, xs) {
+		var _v0 = f(mx);
+		if (_v0.$ === 'Just') {
+			var x = _v0.a;
+			return A2($selm$core$List$cons, x, xs);
+		} else {
+			return xs;
+		}
+	});
+var $selm$core$List$filterMap = F2(
+	function (f, xs) {
+		return A3(
+			$selm$core$List$foldr,
+			$selm$core$List$maybeCons(f),
+			_List_Nil,
+			xs);
+	});
+var $author$project$Main$percentDecode = function (value) {
+	return A3(
+		$selm$core$String$replace,
+		'%25',
+		'%',
+		A3(
+			$selm$core$String$replace,
+			'%3D',
+			'=',
+			A3(
+				$selm$core$String$replace,
+				'%26',
+				'&',
+				A3(
+					$selm$core$String$replace,
+					'%40',
+					'@',
+					A3(
+						$selm$core$String$replace,
+						'%2F',
+						'/',
+						A3(
+							$selm$core$String$replace,
+							'%29',
+							')',
+							A3(
+								$selm$core$String$replace,
+								'%28',
+								'(',
+								A3(
+									$selm$core$String$replace,
+									'%21',
+									'!',
+									A3(
+										$selm$core$String$replace,
+										'%3F',
+										'?',
+										A3(
+											$selm$core$String$replace,
+											'%3B',
+											';',
+											A3(
+												$selm$core$String$replace,
+												'%3A',
+												':',
+												A3(
+													$selm$core$String$replace,
+													'%2C',
+													',',
+													A3(
+														$selm$core$String$replace,
+														'%22',
+														'\u0022',
+														A3(
+															$selm$core$String$replace,
+															'%27',
+															'\u0027',
+															A3(
+																$selm$core$String$replace,
+																'%20',
+																' ',
+																A3(
+																	$selm$core$String$replace,
+																	'%0D',
+																	'',
+																	A3($selm$core$String$replace, '%0A', '\u000A', value)))))))))))))))));
+};
+var $author$project$Main$formField = F2(
+	function (name, raw) {
+		var prefix = name + '=';
+		var _v0 = A2(
+			$selm$core$List$filterMap,
+			function (pair) {
+				return A2($selm$core$String$startsWith, prefix, pair) ? $selm$core$Maybe$Just(
+					$author$project$Main$percentDecode(
+						A2(
+							$selm$core$String$dropLeft,
+							$selm$core$String$length(prefix),
+							pair))) : $selm$core$Maybe$Nothing;
+			},
+			A2($selm$core$String$split, '&', raw));
+		if (_v0.b) {
+			var value = _v0.a;
+			return $selm$core$String$trim(
+				A3($selm$core$String$replace, '+', ' ', value));
+		} else {
+			return '';
+		}
+	});
+var $author$project$Main$splitAuthorBody = function (raw) {
+	var _v0 = A2($selm$core$String$split, '\u000A', raw);
+	if (_v0.b) {
+		var first = _v0.a;
+		var rest = _v0.b;
+		return _Utils_Tuple2(
+			$selm$core$String$trim(first),
+			$selm$core$String$trim(
+				A2($selm$core$String$join, '\u000A', rest)));
+	} else {
+		return _Utils_Tuple2('', '');
+	}
+};
+var $author$project$Main$parseCommentBody = F2(
+	function (request, raw) {
+		var contentType = $selm$core$String$toLower(
+			A2(
+				$selm$core$Maybe$withDefault,
+				'',
+				A2($selm$server$Server$requestHeader, request, 'content-type')));
+		return A2($selm$core$String$contains, 'application/x-www-form-urlencoded', contentType) ? _Utils_Tuple2(
+			A2($author$project$Main$formField, 'author', raw),
+			A2($author$project$Main$formField, 'body', raw)) : $author$project$Main$splitAuthorBody(raw);
+	});
+var $author$project$Main$postComment = F2(
+	function (request, articleId) {
+		var clientHash = $author$project$Main$hashClient(request);
+		var raw = $selm$server$Server$bodyText(request);
+		var _v0 = A2($author$project$Main$parseCommentBody, request, raw);
+		var author = _v0.a;
+		var body = _v0.b;
+		return (!$author$project$Main$validArticleId(articleId)) ? A2($selm$server$Server$text, 400, 'invalid article id') : (($selm$core$String$isEmpty(author) || $selm$core$String$isEmpty(body)) ? A2($selm$server$Server$text, 400, 'author and body required') : (($selm$core$String$length(author) > 80) ? A2($selm$server$Server$text, 400, 'author too long') : (($selm$core$String$length(body) > 4000) ? A2($selm$server$Server$text, 400, 'body too long') : A4(
+			$selm$server$Server$callMap,
+			$author$project$CommentBox$subject,
+			5000,
+			function (r) {
+				return A5($author$project$CommentBox$Add, articleId, author, body, clientHash, r);
+			},
+			$author$project$Main$mapAddReply))));
+	});
 var $selm$core$List$map = F2(
 	function (f, xs) {
 		return A3(
@@ -8874,13 +9018,6 @@ var $selm$core$List$map = F2(
 				}),
 			_List_Nil,
 			xs);
-	});
-var $selm$core$String$replace = F3(
-	function (before, after, string) {
-		return A2(
-			$selm$core$String$join,
-			after,
-			A2($selm$core$String$split, before, string));
 	});
 var $author$project$Rss$escape = function (text) {
 	return A3(
@@ -8992,14 +9129,6 @@ var $author$project$Feed$rfc822Date = function (date) {
 	}
 };
 var $author$project$SiteMeta$baseUrl = 'https://career.paintbynate.art';
-var $selm$core$String$dropLeft = F2(
-	function (n, string) {
-		return (n < 1) ? string : A3(
-			$selm$core$String$slice,
-			n,
-			$selm$core$String$length(string),
-			string);
-	});
 var $author$project$SiteMeta$absoluteUrl = function (path) {
 	var trimmed = A2($selm$core$String$startsWith, '/', path) ? A2($selm$core$String$dropLeft, 1, path) : path;
 	var pretty = (trimmed === 'index.html') ? '' : (A2($selm$core$String$endsWith, '/index.html', trimmed) ? (A2(
@@ -10530,24 +10659,6 @@ var $author$project$Markdown$CodeMark = {$: 'CodeMark'};
 var $author$project$Markdown$LinkMark = {$: 'LinkMark'};
 var $author$project$Markdown$StarMark = {$: 'StarMark'};
 var $selm$core$List$sortBy = _List_sortBy;
-var $selm$core$List$maybeCons = F3(
-	function (f, mx, xs) {
-		var _v0 = f(mx);
-		if (_v0.$ === 'Just') {
-			var x = _v0.a;
-			return A2($selm$core$List$cons, x, xs);
-		} else {
-			return xs;
-		}
-	});
-var $selm$core$List$filterMap = F2(
-	function (f, xs) {
-		return A3(
-			$selm$core$List$foldr,
-			$selm$core$List$maybeCons(f),
-			_List_Nil,
-			xs);
-	});
 var $author$project$Markdown$pickMark = function (maybeMarks) {
 	var candidates = A2(
 		$selm$core$List$filterMap,
@@ -11107,7 +11218,6 @@ var $author$project$Highlight$Plain = {$: 'Plain'};
 var $author$project$Highlight$Punct = {$: 'Punct'};
 var $author$project$Highlight$Number = {$: 'Number'};
 var $author$project$Highlight$Comment = {$: 'Comment'};
-var $selm$core$String$contains = _String_contains;
 var $author$project$Highlight$isDigit = function (ch) {
 	return A2($selm$core$String$contains, ch, '0123456789');
 };
@@ -11558,7 +11668,6 @@ var $author$project$Highlight$selm = function (source) {
 		$author$project$Highlight$render,
 		A2($author$project$Highlight$tokenize, source, _List_Nil));
 };
-var $selm$core$String$toLower = _String_toLower;
 var $author$project$Markdown$highlightLang = F2(
 	function (lang, source) {
 		var normalized = $selm$core$String$toLower(lang);
@@ -12180,18 +12289,9 @@ var $author$project$Pages$Article$page = function (post) {
 								]),
 							_List_fromArray(
 								[
-									$selm$html$Html$text('One comment per article per hour. Without JavaScript the form posts as plain text.')
+									$selm$html$Html$text('One comment per article per hour. JavaScript enhances the form; without it the browser posts name/body as form fields.')
 								]))
-						])),
-					A3(
-					$selm$html$Html$node,
-					'script',
-					_List_fromArray(
-						[
-							$selm$html$Html$Attributes$src('/comments.js'),
-							A2($selm$html$Html$Attributes$attribute, 'defer', '')
-						]),
-					_List_Nil)
+						]))
 				])));
 };
 var $author$project$Pages$Articles$articleItem = function (item) {
@@ -12355,7 +12455,11 @@ var $author$project$Main$htmlPage = function (view) {
 	return A2(
 		$selm$server$Server$html,
 		200,
-		$selm$html$Html$toDocument(view));
+		A3(
+			$selm$core$String$replace,
+			'</body>',
+			'<script src=\u0022/comments.js\u0022 defer></script></body>',
+			$selm$html$Html$toDocument(view)));
 };
 var $author$project$Main$dropHtmlSuffix = function (id) {
 	return A2($selm$core$String$endsWith, '.html', id) ? A2($selm$core$String$dropRight, 5, id) : id;
@@ -12518,8 +12622,9 @@ scope.__selmServerGateFetch = function(request, env, ctx) {
 };
 }(__selmScope));
 
-export class SelmObject {
+export class SelmObject extends DurableObject {
   constructor(ctx, env) {
+    super(ctx, env);
     this.ctx = ctx;
     this.env = env;
   }
@@ -12550,3 +12655,4 @@ export default {
 };
 
 //# sourceMappingURL=app.js.map
+

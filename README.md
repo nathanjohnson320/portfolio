@@ -13,7 +13,7 @@ Single JavaScript [Selm](https://selm.nathanjohnson320.workers.dev/) Cloudflare 
 
 ```bash
 (cd tools/generate && selm generate_articles)   # content/articles → src/Generated/*
-selm make
+selm make && node wrap-entry.mjs                 # DurableObject base class for RPC
 selm wrangler check
 node smoke.mjs
 ```
@@ -32,8 +32,8 @@ Set a real `RATE_LIMIT_PEPPER` (and `SELM_MAILBOX_TOKEN`) via Wrangler vars/secr
 
 ```bash
 (cd tools/generate && selm generate_articles)
-selm make
+selm make && node wrap-entry.mjs
 npx wrangler deploy
 ```
 
-Commit `build/js/app.js` after `selm make` so Cloudflare Workers Builds can deploy without a Selm toolchain.
+Commit `build/js/app.js` + `app.inner.js` after wrap so Cloudflare Workers Builds can deploy without a Selm toolchain. `wrap-entry.mjs` makes `SelmObject` extend Cloudflare's `DurableObject` (needed for `selmMailbox` RPC).

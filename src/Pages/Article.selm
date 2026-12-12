@@ -62,12 +62,7 @@ page post =
                     , Html.button [ Attr.type_ "submit" ] [ Html.text "Post comment" ]
                     ]
                 , Html.p [ Attr.class "comments-note" ]
-                    [ Html.text "One comment per article per hour. Without JavaScript the form posts as plain text." ]
+                    [ Html.text "One comment per article per hour. JavaScript enhances the form; without it the browser posts name/body as form fields." ]
                 ]
-            , Html.node "script"
-                [ Attr.src "/comments.js"
-                , Attr.attribute "defer" ""
-                ]
-                []
             ]
         )

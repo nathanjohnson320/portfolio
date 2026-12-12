@@ -135,7 +135,13 @@ pageResponse path articles =
 
 htmlPage : Html.Html msg -> Server.Response
 htmlPage view =
-    Server.html 200 (Html.toDocument view)
+    -- JS VirtualDom SSR remaps <script> → <p> (XSS guard). Inject the comments
+    -- client after toDocument so /comments.js actually loads.
+    Server.html 200
+        (String.replace "</body>"
+            ("<script src=\"/comments.js\" defer></script></body>")
+            (Html.toDocument view)
+        )
 
 normalize : String -> String
 normalize path =
@@ -185,7 +191,7 @@ postComment request articleId =
             Server.bodyText request
 
         ( author, body ) =
-            splitAuthorBody raw
+            parseCommentBody request raw
     in
     if not (validArticleId articleId) then
         Server.text 400 "invalid article id"
@@ -300,6 +306,21 @@ nonemptyOrUnknown value =
     else
         value
 
+{-| Prefer `author\\nbody` (comments.js). Fall back to form-urlencoded fields.
+-}
+parseCommentBody : Server.Request -> String -> ( String, String )
+parseCommentBody request raw =
+    let
+        contentType =
+            Maybe.withDefault "" (Server.requestHeader request "content-type")
+                |> String.toLower
+    in
+    if String.contains "application/x-www-form-urlencoded" contentType then
+        ( formField "author" raw, formField "body" raw )
+
+    else
+        splitAuthorBody raw
+
 splitAuthorBody : String -> ( String, String )
 splitAuthorBody raw =
     case String.split "\n" raw of
@@ -308,3 +329,48 @@ splitAuthorBody raw =
 
         [] ->
             ( "", "" )
+
+formField : String -> String -> String
+formField name raw =
+    let
+        prefix =
+            name ++ "="
+    in
+    case
+        List.filterMap
+            (\pair ->
+                if String.startsWith prefix pair then
+                    Just (percentDecode (String.dropLeft (String.length prefix) pair))
+
+                else
+                    Nothing
+            )
+            (String.split "&" raw)
+    of
+        value :: _ ->
+            String.trim (String.replace "+" " " value)
+
+        [] ->
+            ""
+
+percentDecode : String -> String
+percentDecode value =
+    -- Enough for comment text: spaces as + already handled; %XX for punctuation.
+    value
+        |> String.replace "%0A" "\n"
+        |> String.replace "%0D" ""
+        |> String.replace "%20" " "
+        |> String.replace "%27" "'"
+        |> String.replace "%22" "\""
+        |> String.replace "%2C" ","
+        |> String.replace "%3A" ":"
+        |> String.replace "%3B" ";"
+        |> String.replace "%3F" "?"
+        |> String.replace "%21" "!"
+        |> String.replace "%28" "("
+        |> String.replace "%29" ")"
+        |> String.replace "%2F" "/"
+        |> String.replace "%40" "@"
+        |> String.replace "%26" "&"
+        |> String.replace "%3D" "="
+        |> String.replace "%25" "%"

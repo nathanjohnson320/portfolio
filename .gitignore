@@ -7,10 +7,11 @@ node_modules
 .wrangler/
 .tool-versions
 
-# Worker/JS build (commit app.js so Cloudflare Workers Builds can deploy)
+# Worker/JS build (commit wrapped JS so Cloudflare Workers Builds can deploy)
 /build/**
 !/build/js/
 !/build/js/app.js
+!/build/js/app.inner.js
 
 # Generate CLI (BEAM) build artifacts
 /tools/generate/build

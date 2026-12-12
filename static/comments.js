@@ -81,7 +81,9 @@
         return;
       }
       renderComments(parseLines(text));
-      setStatus("", "");
+      if (status.dataset.state !== "ok") {
+        setStatus("", "");
+      }
     } catch (_err) {
       setStatus("Network error loading comments.", "error");
     }
