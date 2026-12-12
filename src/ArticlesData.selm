@@ -1,9 +1,12 @@
-module ArticlesData exposing (Article, formatDate)
+module ArticlesData exposing (Article, formatDate, formatDateTime, toIso8601Utc)
 
 {-| Article metadata and helpers. Bodies live in `Generated.Articles`.
 -}
 
+import NaiveDateTime
 import String
+import Time exposing (Month(..), Posix)
+
 
 type alias Article =
     { id : String
@@ -12,6 +15,7 @@ type alias Article =
     , date : String
     , body : String
     }
+
 
 {-| ISO `YYYY-MM-DD` → `Month D, YYYY`.
 -}
@@ -28,6 +32,164 @@ formatDate date =
 
         _ ->
             date
+
+
+{-| SQLite `YYYY-MM-DD HH:MM:SS` (UTC) via [`Time.format`](Time#format).
+-}
+formatDateTime : String -> String
+formatDateTime raw =
+    case posixFromSqliteUtc raw of
+        Just posix ->
+            Time.format "%B %d, %Y at %I:%M %p UTC" Time.utc posix
+
+        Nothing ->
+            raw
+
+
+{-| SQLite UTC datetime → HTML `datetime` (`YYYY-MM-DDTHH:MM:SSZ`).
+-}
+toIso8601Utc : String -> String
+toIso8601Utc raw =
+    case posixFromSqliteUtc raw of
+        Just posix ->
+            Time.format "%Y-%m-%dT%H:%M:%SZ" Time.utc posix
+
+        Nothing ->
+            raw
+
+
+posixFromSqliteUtc : String -> Maybe Posix
+posixFromSqliteUtc raw =
+    case parseSqliteUtc raw of
+        Nothing ->
+            Nothing
+
+        Just parts ->
+            case NaiveDateTime.fromParts parts of
+                Nothing ->
+                    Nothing
+
+                Just naive ->
+                    Result.toMaybe (NaiveDateTime.toPosix Time.utc naive)
+
+
+parseSqliteUtc :
+    String
+    ->
+        Maybe
+            { year : Int
+            , month : Month
+            , day : Int
+            , hour : Int
+            , minute : Int
+            , second : Int
+            , millis : Int
+            }
+parseSqliteUtc raw =
+    case String.split " " (String.trim raw) of
+        date :: time :: [] ->
+            case ( String.split "-" date, String.split ":" time ) of
+                ( yearStr :: monthStr :: dayStr :: [], hourStr :: minuteStr :: secondAndRest ) ->
+                    let
+                        secondStr =
+                            case secondAndRest of
+                                s :: _ ->
+                                    case String.split "." s of
+                                        whole :: _ ->
+                                            whole
+
+                                        [] ->
+                                            "0"
+
+                                [] ->
+                                    "0"
+                    in
+                    String.toInt yearStr
+                        |> Maybe.andThen
+                            (\year ->
+                                String.toInt monthStr
+                                    |> Maybe.andThen
+                                        (\monthNum ->
+                                            String.toInt dayStr
+                                                |> Maybe.andThen
+                                                    (\day ->
+                                                        String.toInt hourStr
+                                                            |> Maybe.andThen
+                                                                (\hour ->
+                                                                    String.toInt minuteStr
+                                                                        |> Maybe.andThen
+                                                                            (\minute ->
+                                                                                String.toInt secondStr
+                                                                                    |> Maybe.andThen
+                                                                                        (\second ->
+                                                                                            monthFromInt monthNum
+                                                                                                |> Maybe.map
+                                                                                                    (\month ->
+                                                                                                        { year = year
+                                                                                                        , month = month
+                                                                                                        , day = day
+                                                                                                        , hour = hour
+                                                                                                        , minute = minute
+                                                                                                        , second = second
+                                                                                                        , millis = 0
+                                                                                                        }
+                                                                                                    )
+                                                                                        )
+                                                                            )
+                                                                )
+                                                    )
+                                        )
+                            )
+
+                _ ->
+                    Nothing
+
+        _ ->
+            Nothing
+
+
+monthFromInt : Int -> Maybe Month
+monthFromInt n =
+    case n of
+        1 ->
+            Just Jan
+
+        2 ->
+            Just Feb
+
+        3 ->
+            Just Mar
+
+        4 ->
+            Just Apr
+
+        5 ->
+            Just May
+
+        6 ->
+            Just Jun
+
+        7 ->
+            Just Jul
+
+        8 ->
+            Just Aug
+
+        9 ->
+            Just Sep
+
+        10 ->
+            Just Oct
+
+        11 ->
+            Just Nov
+
+        12 ->
+            Just Dec
+
+        _ ->
+            Nothing
+
 
 monthName : String -> String
 monthName month =

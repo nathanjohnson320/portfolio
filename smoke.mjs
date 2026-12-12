@@ -209,6 +209,10 @@ await check(article, 200, "Thanks — your comment was posted.", {
   body: "author=Ada&body=Great+write-up+on+terminal+radio.",
 });
 await check(article, 200, "Ada");
+await check(article, 200, " at ");
+await check(article, 200, " UTC</time>");
+await check(article, 200, 'datetime="20');
+await check(article, 200, 'Z"');
 await check(article, 200, "One comment per article per hour.", {
   method: "POST",
   headers: { "content-type": "application/x-www-form-urlencoded" },

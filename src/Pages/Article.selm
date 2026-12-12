@@ -8,6 +8,7 @@ import Markdown
 import OpenGraph
 import String
 
+
 type alias Comment =
     { id : String
     , author : String
@@ -117,8 +118,8 @@ commentView comment =
         [ Html.header [ Attr.class "comment-meta" ]
             [ Html.span [ Attr.class "comment-author" ] [ Html.text comment.author ]
             , Html.node "time"
-                [ Attr.attribute "datetime" comment.createdAt ]
-                [ Html.text (comment.createdAt ++ " UTC") ]
+                [ Attr.attribute "datetime" (ArticlesData.toIso8601Utc comment.createdAt) ]
+                [ Html.text (ArticlesData.formatDateTime comment.createdAt) ]
             ]
         , Html.p [ Attr.class "comment-body" ] [ Html.text comment.body ]
         ]
