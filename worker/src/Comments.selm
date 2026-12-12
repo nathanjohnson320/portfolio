@@ -1,0 +1,112 @@
+database module Comments exposing (add, ensure, listLines, recentCount)
+
+{-| SQLite `comments` table for portfolio blog posts.
+
+Rate limiting uses `client_hash` (SHA-256 of pepper + IP, computed in `entry.js`).
+Raw IPs are never stored.
+-}
+
+import Database.Repo as Repo
+import Database.Rows as Rows
+import Database.Security exposing (Unrestricted(..), unrestricted)
+import Database.Sql as Sql
+import Database.Table exposing (Table, access, table)
+import Database.Transaction as Transaction
+import Json.Decode as Decode
+import Json.Encode as Encode
+
+type alias Comment =
+    { id : Int
+    , article_id : String
+    , author : String
+    , body : String
+    , client_hash : String
+    , created_at : String
+    }
+
+comments : Table Unrestricted Comment
+comments :=
+    table { primary = .id, security = unrestricted, indexes = [], constraints = [] }
+
+ddl : String
+ddl =
+    """
+CREATE TABLE IF NOT EXISTS comments (
+  id INTEGER NOT NULL PRIMARY KEY,
+  article_id VARCHAR NOT NULL,
+  author VARCHAR NOT NULL,
+  body VARCHAR NOT NULL,
+  client_hash VARCHAR NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT (datetime('now'))
+)
+"""
+
+{-| Force left-to-right evaluation of kernel side effects (Elm may reorder `let`). -}
+seq : () -> a -> a
+seq _ value =
+    value
+
+ensure : () -> ()
+ensure _ =
+    Sql.migrate 1 ddl
+
+add : Int -> String -> String -> String -> String -> Result String ()
+add id articleId author body clientHash =
+    seq (ensure ())
+        (Ok
+            (Sql.exec
+                "INSERT INTO comments (id, article_id, author, body, client_hash) VALUES (?, ?, ?, ?, ?)"
+                [ Encode.int id
+                , Encode.string articleId
+                , Encode.string author
+                , Encode.string body
+                , Encode.string clientHash
+                ]
+            )
+        )
+
+recentCount : String -> String -> Result String Int
+recentCount articleId clientHash =
+    let
+        _ =
+            ensure ()
+
+        rows =
+            Sql.query
+                "SELECT COUNT(*) AS n FROM comments WHERE article_id = ? AND client_hash = ? AND created_at > datetime('now', '-1 hour')"
+                [ Encode.string articleId, Encode.string clientHash ]
+    in
+    case rows of
+        row :: _ ->
+            case Decode.decodeValue (Decode.field "n" Decode.int) row of
+                Ok n ->
+                    Ok n
+
+                Err err ->
+                    Err (Decode.errorToString err)
+
+        [] ->
+            Ok 0
+
+listLines : String -> Result String (List String)
+listLines articleId =
+    seq (ensure ())
+        (Repo.transaction
+            (access comments Unrestricted
+                |> Rows.filter (\c -> c.article_id == articleId)
+                |> Rows.orderByDesc .created_at
+                |> Rows.map formatLine
+                |> Rows.selectAll
+                |> Transaction.map Rows.toList
+            )
+        )
+
+formatLine : Comment -> String
+formatLine comment =
+    String.fromInt comment.id
+        ++ "\t"
+        ++ comment.author
+        ++ "\t"
+        ++ comment.created_at
+        ++ "\t"
+        ++ comment.body

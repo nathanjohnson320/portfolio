@@ -6,3 +6,7 @@ node_modules
 .DS_Store
 .wrangler/
 .tool-versions
+
+# Worker JS build
+/worker/build
+/worker/elm-stuff

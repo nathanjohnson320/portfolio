@@ -1,0 +1,193 @@
+module Main exposing (main)
+
+{-| Hybrid Cloudflare Worker: static `[assets]` + `/api/comments/<article-id>`.
+
+Cloudflare serves files under `../public` first. Paths with no matching asset
+(for example `/api/comments/...`) hit this `Server.Program` gate.
+
+Client identity for rate limiting arrives as `_ch` on the URL, injected by
+`entry.js` (SHA-256 of pepper + IP). Raw IPs never reach this module.
+-}
+
+import CommentBox
+import Fetch
+import Platform.Cmd as Cmd exposing (Cmd)
+import Platform.Sub as Sub exposing (Sub)
+import Server
+import String
+import Supervisor exposing (Strategy(..))
+
+type alias Gate =
+    {}
+
+type GateMsg
+    = NoOp
+
+main : Server.Program
+main =
+    Server.application
+        { init = init
+        , update = update
+        , subscriptions = subscriptions
+        , handle = handle
+        , supervisor =
+            Supervisor.new OneForOne
+                |> Supervisor.add CommentBox.supervised
+        , config =
+            Server.defaultConfig
+                |> Server.binding "APP"
+        }
+
+init : () -> ( Gate, Cmd GateMsg )
+init _ =
+    ( {}, Cmd.none )
+
+update : GateMsg -> Gate -> ( Gate, Cmd GateMsg )
+update _ model =
+    ( model, Cmd.none )
+
+subscriptions : Gate -> Sub GateMsg
+subscriptions _ =
+    Sub.none
+
+handle : Server.Request -> Server.Response
+handle request =
+    let
+        path =
+            Server.path request
+    in
+    case commentsArticleId path of
+        Just articleId ->
+            case Fetch.method request of
+                Fetch.GET ->
+                    Server.callMap CommentBox.subject
+                        5000
+                        (\r -> CommentBox.List articleId r)
+                        (\msg -> Server.text 200 msg)
+
+                Fetch.POST ->
+                    postComment request articleId
+
+                _ ->
+                    Server.text 405 "use GET or POST"
+
+        Nothing ->
+            Server.text 404 ("not found: " ++ path ++ " (static files come from [assets] on Cloudflare)")
+
+postComment : Server.Request -> String -> Server.Response
+postComment request articleId =
+    case clientHashFromUrl (Fetch.url request) of
+        Nothing ->
+            Server.text 400 "missing client hash"
+
+        Just clientHash ->
+            let
+                raw =
+                    Server.bodyText request
+
+                ( author, body ) =
+                    splitAuthorBody raw
+            in
+            if not (validArticleId articleId) then
+                Server.text 400 "invalid article id"
+
+            else if String.isEmpty author || String.isEmpty body then
+                Server.text 400 "author and body required"
+
+            else if String.length author > 80 then
+                Server.text 400 "author too long"
+
+            else if String.length body > 4000 then
+                Server.text 400 "body too long"
+
+            else
+                Server.callMap CommentBox.subject
+                    5000
+                    (\r -> CommentBox.Add articleId author body clientHash r)
+                    mapAddReply
+
+mapAddReply : String -> Server.Response
+mapAddReply msg =
+    if msg == "rate_limited" then
+        Server.text 429 "one comment per article per hour"
+
+    else if String.startsWith "created:" msg then
+        Server.text 201 msg
+
+    else
+        Server.text 500 msg
+
+commentsArticleId : String -> Maybe String
+commentsArticleId path =
+    let
+        prefix =
+            "/api/comments/"
+    in
+    if String.startsWith prefix path then
+        let
+            rest =
+                String.dropLeft (String.length prefix) path
+                    |> String.split "/"
+                    |> List.head
+                    |> Maybe.withDefault ""
+                    |> String.trim
+        in
+        if rest == "" then
+            Nothing
+
+        else
+            Just rest
+
+    else
+        Nothing
+
+validArticleId : String -> Bool
+validArticleId id =
+    String.length id
+        > 0
+        && String.length id
+        <= 200
+        && String.all isArticleIdChar id
+
+isArticleIdChar : Char -> Bool
+isArticleIdChar c =
+    Char.isAlphaNum c || c == '-' || c == '_'
+
+clientHashFromUrl : String -> Maybe String
+clientHashFromUrl fullUrl =
+    case List.filter (String.startsWith "_ch=") (queryPairs fullUrl) of
+        pair :: _ ->
+            let
+                value =
+                    String.dropLeft 4 pair
+            in
+            if value == "" then
+                Nothing
+
+            else
+                Just value
+
+        [] ->
+            Nothing
+
+queryPairs : String -> List String
+queryPairs fullUrl =
+    case String.split "?" fullUrl of
+        _ :: query :: _ ->
+            query
+                |> String.split "#"
+                |> List.head
+                |> Maybe.withDefault ""
+                |> String.split "&"
+
+        _ ->
+            []
+
+splitAuthorBody : String -> ( String, String )
+splitAuthorBody raw =
+    case String.split "\n" raw of
+        first :: rest ->
+            ( String.trim first, String.trim (String.join "\n" rest) )
+
+        [] ->
+            ( "", "" )

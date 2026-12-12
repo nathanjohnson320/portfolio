@@ -21,5 +21,53 @@ page post =
             , Html.h1 [] [ Html.text post.title ]
             , Html.node "time" [] [ Html.text (ArticlesData.formatDate post.date) ]
             , Html.div [ Attr.class "article-body" ] [ Markdown.toHtml post.body ]
+            , Html.section
+                [ Attr.class "comments"
+                , Attr.id "comments"
+                , Attr.attribute "data-article-id" post.id
+                ]
+                [ Html.h2 [] [ Html.text "Comments" ]
+                , Html.p
+                    [ Attr.class "comments-status"
+                    , Attr.id "comments-status"
+                    , Attr.attribute "aria-live" "polite"
+                    ]
+                    []
+                , Html.div [ Attr.class "comments-list", Attr.id "comments-list" ] []
+                , Html.form
+                    [ Attr.id "comment-form"
+                    , Attr.class "comment-form"
+                    , Attr.method "post"
+                    , Attr.action ("/api/comments/" ++ post.id)
+                    ]
+                    [ Html.label [ Attr.for "comment-author" ] [ Html.text "Name" ]
+                    , Html.input
+                        [ Attr.id "comment-author"
+                        , Attr.name "author"
+                        , Attr.type_ "text"
+                        , Attr.attribute "required" ""
+                        , Attr.attribute "maxlength" "80"
+                        , Attr.attribute "autocomplete" "nickname"
+                        ]
+                        []
+                    , Html.label [ Attr.for "comment-body" ] [ Html.text "Comment" ]
+                    , Html.textarea
+                        [ Attr.id "comment-body"
+                        , Attr.name "body"
+                        , Attr.attribute "required" ""
+                        , Attr.attribute "rows" "4"
+                        , Attr.attribute "maxlength" "4000"
+                        ]
+                        []
+                    , Html.button [ Attr.type_ "submit" ] [ Html.text "Post comment" ]
+                    ]
+                , Html.p [ Attr.class "comments-note" ]
+                    [ Html.text "One comment per article per hour. Without JavaScript the form posts as plain text." ]
+                ]
+            , Html.node "script"
+                [ Attr.src "/comments.js"
+                , Attr.attribute "defer" ""
+                ]
+                []
             ]
         )

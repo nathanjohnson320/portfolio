@@ -32,7 +32,8 @@ steps : List ( String, List String )
 steps =
     [ ( "selm", [ "generate_articles" ] )
     , ( "selm", [ "export", "--out", "public" ] )
-    , ( "wrangler", [ "deploy" ] )
+    , ( "bash", [ "-lc", "cd worker && selm make && node wrap-entry.mjs" ] )
+    , ( "bash", [ "-lc", "cd worker && wrangler deploy" ] )
     ]
 
 init : ( Model, Cmd Msg )

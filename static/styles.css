@@ -640,3 +640,117 @@ a:hover {
   margin: 0;
   color: var(--muted);
 }
+
+/* Comments */
+
+.comments {
+  margin-top: 3rem;
+  padding-top: 2rem;
+  border-top: 1px solid var(--border);
+  max-width: var(--max);
+}
+
+.comments h2 {
+  font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  font-size: 1.25rem;
+  margin: 0 0 1rem;
+}
+
+.comments-status {
+  min-height: 1.4em;
+  margin: 0 0 1rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.comments-status[data-state="error"] {
+  color: #9a3412;
+}
+
+.comments-status[data-state="ok"] {
+  color: var(--accent);
+}
+
+.comments-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  margin-bottom: 1.75rem;
+}
+
+.comments-empty {
+  margin: 0;
+  color: var(--muted);
+  font-style: italic;
+}
+
+.comment-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.35rem;
+  font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.comment-author {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.comment-body {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.comment-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  max-width: 28rem;
+}
+
+.comment-form label {
+  font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.comment-form input,
+.comment-form textarea {
+  font: inherit;
+  color: var(--fg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  padding: 0.55rem 0.7rem;
+}
+
+.comment-form textarea {
+  resize: vertical;
+  min-height: 6rem;
+}
+
+.comment-form button {
+  align-self: flex-start;
+  margin-top: 0.35rem;
+  font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  font-size: 0.95rem;
+  color: #fff;
+  background: var(--accent);
+  border: 0;
+  border-radius: 0.35rem;
+  padding: 0.55rem 1rem;
+  cursor: pointer;
+}
+
+.comment-form button:hover {
+  background: #115e59;
+}
+
+.comments-note {
+  margin: 1rem 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
