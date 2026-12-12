@@ -106,6 +106,8 @@ layout opts page =
                         , Html.a [ Attr.href "/feed.xml" ] [ Html.text "RSS" ]
                         , Html.text " · "
                         , Html.a [ Attr.href "/terms" ] [ Html.text "Terms" ]
+                        , Html.text " · "
+                        , Html.a [ Attr.href "/privacy" ] [ Html.text "Privacy" ]
                         , Html.text " — content may not be used to train AI."
                         ]
                     ]

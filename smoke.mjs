@@ -198,9 +198,12 @@ const article = "/articles/2020-10-01-building-a-terminal-internet-radio-player"
 await check("/", 200, "Nathan Johnson");
 await check("/about", 200, "I'm Nathan Johnson");
 await check("/articles", 200, "Writing on software");
+await check("/terms", 200, "Terms of Use");
+await check("/privacy", 200, "Raw IP addresses are not stored");
 await check("/feed.xml", 200, "<rss version=\"2.0\">");
 await check(article, 200, "No comments yet.");
 await check(article, 200, 'class="comments"');
+await check(article, 200, 'href="/privacy"');
 await check("/missing", 404, "not found");
 
 await check(article, 200, "Thanks — your comment was posted.", {

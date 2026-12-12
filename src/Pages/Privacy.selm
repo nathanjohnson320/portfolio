@@ -1,0 +1,70 @@
+module Pages.Privacy exposing (page)
+
+import Html exposing (Html)
+import Html.Attributes as Attr
+import Layout
+import OpenGraph
+
+
+page : Html msg
+page =
+    Layout.layout
+        { title = "Privacy"
+        , description = "How career.paintbynate.art handles personal data from comments and contact."
+        , path = "privacy/index.html"
+        , type_ = OpenGraph.Website
+        }
+        (Html.article [ Attr.class "prose terms" ]
+            [ Html.h1 [] [ Html.text "Privacy" ]
+            , Html.node "time" [] [ Html.text "Effective December 12, 2026" ]
+            , Html.div [ Attr.class "article-body" ]
+                [ Html.p []
+                    [ Html.text "This notice explains how Nathan Johnson (“I”) handle personal data on career.paintbynate.art. It covers blog comments and ordinary contact. I am the controller for that data. Questions or requests: "
+                    , Html.a [ Attr.href "mailto:nate@paintbynate.art" ] [ Html.text "nate@paintbynate.art" ]
+                    , Html.text "."
+                    ]
+                , Html.h2 [] [ Html.text "What I collect" ]
+                , Html.h3 [] [ Html.text "Blog comments" ]
+                , Html.p []
+                    [ Html.text "When you post a comment on an article, I store:"
+                    ]
+                , Html.ul []
+                    [ Html.li [] [ Html.text "The name you enter" ]
+                    , Html.li [] [ Html.text "The comment text" ]
+                    , Html.li [] [ Html.text "When it was posted" ]
+                    , Html.li []
+                        [ Html.text "A one-way hash used only for rate limiting (SHA-256 of a secret pepper plus your IP). Raw IP addresses are not stored."
+                        ]
+                    ]
+                , Html.p []
+                    [ Html.text "Comments are published on the article page and are visible to other visitors."
+                    ]
+                , Html.h3 [] [ Html.text "Contact" ]
+                , Html.p []
+                    [ Html.text "If you email me (for example via the address on the About page), I receive whatever you put in that message, plus ordinary email metadata. That lives in my mail, not in the site’s comment database."
+                    ]
+                , Html.h2 [] [ Html.text "Why I process it" ]
+                , Html.p []
+                    [ Html.text "Comments are processed so I can show and moderate public discussion on articles, and to limit spam (one comment per article per hour per client hash). Email is processed so I can reply. The legal basis is that you asked for the service (posting a public comment or sending a message), and my legitimate interest in running a personal site without abuse."
+                    ]
+                , Html.h2 [] [ Html.text "Cookies and tracking" ]
+                , Html.p []
+                    [ Html.text "This site does not set analytics, advertising, or other non-essential cookies. Comment posting does not rely on browser cookies. The site is hosted on Cloudflare; their infrastructure may process request logs under their own terms as the hosting provider."
+                    ]
+                , Html.h2 [] [ Html.text "How long I keep it" ]
+                , Html.p []
+                    [ Html.text "Comments stay in the site database until you ask me to remove them or I remove them for moderation. Rate-limit hashes are kept with the comment row. Email is kept only as long as I need it to handle the conversation."
+                    ]
+                , Html.h2 [] [ Html.text "Your rights" ]
+                , Html.p []
+                    [ Html.text "Depending on where you live (including under the GDPR in the EU/EEA), you may ask to access, correct, or delete personal data I hold about you, or to object to certain processing. For a comment, email "
+                    , Html.a [ Attr.href "mailto:nate@paintbynate.art" ] [ Html.text "nate@paintbynate.art" ]
+                    , Html.text " with enough detail to find the post (article URL, name used, approximate time). I will respond as soon as I reasonably can."
+                    ]
+                , Html.h2 [] [ Html.text "Changes" ]
+                , Html.p []
+                    [ Html.text "I may update this notice when the site’s data practices change. The effective date at the top of this page will change when it does."
+                    ]
+                ]
+            ]
+        )

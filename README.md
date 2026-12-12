@@ -26,7 +26,7 @@ Local preview: `npx wrangler dev` (assets from `./static`). Or use `node smoke.m
 
 ## Comments
 
-Article pages SSR the comment list from Durable Object SQLite. The form POSTs back to `/articles/<id>` (no client JavaScript). Rate limit: one comment per article per hour per client (`SHA-256(RATE_LIMIT_PEPPER ++ ":" ++ IP)` — raw IPs are not stored).
+Article pages SSR the comment list from Durable Object SQLite. The form POSTs back to `/articles/<id>` (no client JavaScript). Rate limit: one comment per article per hour per client (`SHA-256(RATE_LIMIT_PEPPER ++ ":" ++ IP)` — raw IPs are not stored). Privacy notice: `/privacy` (linked from the comment form and footer).
 
 Set a real `RATE_LIMIT_PEPPER` (and `SELM_MAILBOX_TOKEN`) via Wrangler vars/secrets before production deploy.
 
