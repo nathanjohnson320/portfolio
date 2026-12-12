@@ -206,9 +206,14 @@ await check(article, 200, 'class="comments"');
 await check(article, 200, 'href="/privacy"');
 await check("/missing", 404, "not found");
 
+const sameSite = { Origin: "http://example.test" };
+
 await check(article, 200, "Thanks — your comment was posted.", {
   method: "POST",
-  headers: { "content-type": "application/x-www-form-urlencoded" },
+  headers: {
+    "content-type": "application/x-www-form-urlencoded",
+    ...sameSite,
+  },
   body: "author=Ada&body=Great+write-up+on+terminal+radio.",
 });
 await check(article, 200, "Ada");
@@ -218,7 +223,10 @@ await check(article, 200, 'datetime="20');
 await check(article, 200, 'Z"');
 await check(article, 200, "One comment per article per hour.", {
   method: "POST",
-  headers: { "content-type": "application/x-www-form-urlencoded" },
+  headers: {
+    "content-type": "application/x-www-form-urlencoded",
+    ...sameSite,
+  },
   body: "author=Ada&body=Trying+again+too+soon.",
 });
 await check(
@@ -227,16 +235,53 @@ await check(
   "Grace",
   {
     method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
+    headers: {
+      "content-type": "application/x-www-form-urlencoded",
+      ...sameSite,
+    },
     body: "author=Grace&body=Different+client+can+still+post.",
   },
   { "CF-Connecting-IP": "198.51.100.20" },
 );
 await check(article, 200, "Name and comment are required.", {
   method: "POST",
-  headers: { "content-type": "application/x-www-form-urlencoded" },
+  headers: {
+    "content-type": "application/x-www-form-urlencoded",
+    ...sameSite,
+  },
   body: "author=OnlyAuthor",
 });
+await check(article, 200, "Comment must be posted from this site.", {
+  method: "POST",
+  headers: {
+    "content-type": "application/x-www-form-urlencoded",
+    Origin: "https://evil.example",
+  },
+  body: "author=Mallory&body=Cross+site+spam.",
+});
+await check(article, 200, "Comment must be posted from this site.", {
+  method: "POST",
+  headers: { "content-type": "application/x-www-form-urlencoded" },
+  body: "author=NoOrigin&body=Missing+origin+header.",
+});
+// Forged X-Forwarded-For must not mint a new rate-limit identity.
+await check(
+  article,
+  200,
+  "One comment per article per hour.",
+  {
+    method: "POST",
+    headers: {
+      "content-type": "application/x-www-form-urlencoded",
+      ...sameSite,
+    },
+    body: "author=Xff&body=Should+still+be+rate+limited.",
+  },
+  {
+    "CF-Connecting-IP": "203.0.113.10",
+    "X-Forwarded-For": "198.51.100.99",
+  },
+);
 await check(article, 200, "Great write-up on terminal radio.");
 await check(article, 200, "Different client can still post.");
 

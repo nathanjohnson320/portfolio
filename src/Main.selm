@@ -30,6 +30,7 @@ import Platform.Cmd as Cmd exposing (Cmd)
 import Platform.Sub as Sub exposing (Sub)
 import Server
 import Server.Env
+import SiteMeta
 import String
 import Supervisor exposing (Strategy(..))
 
@@ -141,13 +142,16 @@ articleGet post =
 articlePost : Server.Request -> Article -> Server.Response
 articlePost request post =
     let
-        clientHash =
-            hashClient request
-
         ( author, body ) =
             parseFormComment (Server.bodyText request)
     in
-    if String.isEmpty author || String.isEmpty body then
+    if not (sameSiteCommentPost request) then
+        articleWithNotice post (ArticlePage.BadRequest "Comment must be posted from this site.")
+
+    else if rateLimitPepper () == Nothing then
+        articleWithNotice post (ArticlePage.BadRequest "Comments are temporarily unavailable.")
+
+    else if String.isEmpty author || String.isEmpty body then
         articleWithNotice post (ArticlePage.BadRequest "Name and comment are required.")
 
     else if String.length author > 80 then
@@ -159,7 +163,7 @@ articlePost request post =
     else
         Server.callMap CommentBox.subject
             5000
-            (\r -> CommentBox.Add post.id author body clientHash r)
+            (\r -> CommentBox.Add post.id author body (hashClient request) r)
             (\msg -> mapAddThenRender post msg)
 
 mapAddThenRender : Article -> String -> Server.Response
@@ -171,7 +175,7 @@ mapAddThenRender post msg =
         articleWithNotice post ArticlePage.Posted
 
     else
-        articleWithNotice post (ArticlePage.Failed msg)
+        articleWithNotice post (ArticlePage.Failed "Could not save your comment. Please try again.")
 
 {-| Load comments then SSR the article (used after POST and for validation errors). -}
 articleWithNotice : Article -> ArticlePage.Notice -> Server.Response
@@ -223,53 +227,104 @@ dropHtmlSuffix id =
     else
         id
 
+{-| Prefer `RATE_LIMIT_PEPPER`; fall back to mailbox token. Missing or
+placeholder `change-me` values are rejected so weak deploys cannot accept posts.
+-}
+rateLimitPepper : () -> Maybe String
+rateLimitPepper _ =
+    case Server.Env.get "RATE_LIMIT_PEPPER" of
+        Just value ->
+            configuredSecret value
+
+        Nothing ->
+            case Server.Env.get "SELM_MAILBOX_TOKEN" of
+                Just value ->
+                    configuredSecret value
+
+                Nothing ->
+                    Nothing
+
+configuredSecret : String -> Maybe String
+configuredSecret value =
+    let
+        trimmed =
+            String.trim value
+    in
+    if trimmed == "" || trimmed == "change-me" then
+        Nothing
+
+    else
+        Just trimmed
+
 hashClient : Server.Request -> String
 hashClient request =
     let
         pepper =
-            case Server.Env.get "RATE_LIMIT_PEPPER" of
-                Just value ->
-                    value
-
-                Nothing ->
-                    case Server.Env.get "SELM_MAILBOX_TOKEN" of
-                        Just value ->
-                            value
-
-                        Nothing ->
-                            "change-me"
+            Maybe.withDefault "unavailable" (rateLimitPepper ())
 
         payload =
             pepper ++ ":" ++ connectingIp request
     in
     Hash.toHex (Hash.sha256 (Encode.encode (Encode.string payload)))
 
+{-| Cloudflare sets `CF-Connecting-IP` at the edge. Do not trust
+`X-Forwarded-For` (attacker-controlled when the request is not behind CF).
+-}
 connectingIp : Server.Request -> String
 connectingIp request =
     case Server.requestHeader request "cf-connecting-ip" of
         Just ip ->
-            String.trim ip
+            let
+                trimmed =
+                    String.trim ip
+            in
+            if trimmed == "" then
+                "unknown"
+
+            else
+                trimmed
 
         Nothing ->
-            case Server.requestHeader request "x-forwarded-for" of
-                Just forwarded ->
-                    forwarded
-                        |> String.split ","
-                        |> List.head
-                        |> Maybe.withDefault ""
-                        |> String.trim
-                        |> nonemptyOrUnknown
+            "unknown"
+
+{-| Reject cross-site form posts: require Origin or Referer to match this
+request's origin, or the public `SiteMeta.baseUrl`.
+-}
+sameSiteCommentPost : Server.Request -> Bool
+sameSiteCommentPost request =
+    let
+        allowed =
+            requestOrigin request
+    in
+    case Server.requestHeader request "origin" of
+        Just origin ->
+            List.member (String.trim origin) allowed
+
+        Nothing ->
+            case Server.requestHeader request "referer" of
+                Just referer ->
+                    List.any (\origin -> String.startsWith (origin ++ "/") referer || referer == origin)
+                        allowed
 
                 Nothing ->
-                    "unknown"
+                    False
 
-nonemptyOrUnknown : String -> String
-nonemptyOrUnknown value =
-    if value == "" then
-        "unknown"
+requestOrigin : Server.Request -> List String
+requestOrigin request =
+    let
+        fromUrl =
+            case String.split "/" (Server.url request) of
+                scheme :: "" :: host :: _ ->
+                    if scheme == "http:" || scheme == "https:" then
+                        [ String.dropRight 1 scheme ++ "://" ++ host ]
 
-    else
-        value
+                    else
+                        []
+
+                _ ->
+                    []
+    in
+    List.filter (\origin -> origin /= "") (SiteMeta.baseUrl :: fromUrl)
 
 {-| HTML form posts `application/x-www-form-urlencoded` (`author` + `body`). -}
 parseFormComment : String -> ( String, String )
