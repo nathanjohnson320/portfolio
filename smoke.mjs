@@ -1,4 +1,4 @@
-/** Smoke portfolio comment Worker APIs under Node (mock DO storage; no assets). */
+/** Smoke portfolio Worker: Html SSR pages + comment APIs (mock DO; no assets). */
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
@@ -98,45 +98,47 @@ class FakeStorage {
     this.map = new Map();
     this.alarmAt = null;
     this.sql = new FakeSql();
-    this.kv = new FakeKv(this.map);
   }
-  async get(key) {
+  get(key) {
     return this.map.has(key) ? this.map.get(key) : undefined;
   }
-  async put(key, value) {
-    this.map.set(key, value);
+  put(key, value) {
+    if (value === null || value === undefined) {
+      this.map.delete(key);
+      return;
+    }
+    this.map.set(key, String(value));
   }
-  async delete(key) {
+  delete(key) {
     this.map.delete(key);
   }
-  async setAlarm(at) {
-    this.alarmAt = at;
+  list(opts = {}) {
+    const prefix = opts.prefix != null ? String(opts.prefix) : "";
+    const keys = [...this.map.keys()]
+      .map(String)
+      .filter((k) => !prefix || k.startsWith(prefix))
+      .sort();
+    return { keys: keys.map((name) => ({ name })), list_complete: true };
   }
-  async getAlarm() {
+  getAlarm() {
     return this.alarmAt;
   }
-  async deleteAlarm() {
+  setAlarm(at) {
+    this.alarmAt = at;
+  }
+  deleteAlarm() {
     this.alarmAt = null;
   }
-  async transaction(work) {
-    return work({
-      get: (key) => this.get(key),
-      put: (key, value) => this.put(key, value),
-      delete: (key) => this.delete(key),
-      setAlarm: (at) => this.setAlarm(at),
-      getAlarm: () => this.getAlarm(),
-      deleteAlarm: () => this.deleteAlarm(),
-    });
+  transactionSync(fn) {
+    return fn();
   }
 }
 
 function makeCtx(storage) {
   return {
     storage,
-    blockConcurrencyWhile(work) {
-      return work();
-    },
     waitUntil() {},
+    passThroughOnException() {},
   };
 }
 
@@ -145,7 +147,7 @@ const objects = new Map();
 const env = {
   APP: {
     idFromName(name) {
-      return name;
+      return { name: String(name) };
     },
     get(id) {
       const object = objectFor(id);
@@ -163,7 +165,8 @@ const env = {
   RATE_LIMIT_PEPPER: "test-pepper",
 };
 
-function objectFor(name) {
+function objectFor(id) {
+  const name = id && typeof id === "object" && id.name != null ? String(id.name) : String(id);
   if (!objects.has(name)) {
     objects.set(name, new SelmObject(makeCtx(new FakeStorage()), env));
   }
@@ -186,19 +189,30 @@ async function check(pathname, expectStatus, expectBody, init = {}, headers = {}
   const body = await response.text();
   if (response.status !== expectStatus) {
     throw new Error(
-      `${pathname}: status ${response.status}, want ${expectStatus}; body=${body}`,
+      `${pathname}: status ${response.status}, want ${expectStatus}; body=${body.slice(0, 200)}`,
     );
   }
   if (!body.includes(expectBody)) {
     throw new Error(
-      `${pathname}: body missing ${JSON.stringify(expectBody)}: ${body}`,
+      `${pathname}: body missing ${JSON.stringify(expectBody)}: ${body.slice(0, 200)}`,
     );
   }
   console.log(
-    `ok ${pathname} ${init.method || "GET"} -> ${response.status} (${body.slice(0, 80).replace(/\n/g, " ")})`,
+    `ok ${pathname} ${init.method || "GET"} -> ${response.status} (${body.slice(0, 60).replace(/\n/g, " ")})`,
   );
   return body;
 }
+
+await check("/", 200, "Nathan Johnson");
+await check("/about", 200, "I'm Nathan Johnson");
+await check("/articles", 200, "Writing on software");
+await check("/feed.xml", 200, "<rss version=\"2.0\">");
+await check(
+  "/articles/2020-10-01-building-a-terminal-internet-radio-player",
+  200,
+  'data-article-id="2020-10-01-building-a-terminal-internet-radio-player"',
+);
+await check("/missing", 404, "not found");
 
 const article = "2020-10-01-building-a-terminal-internet-radio-player";
 const api = `/api/comments/${article}`;
@@ -228,6 +242,5 @@ await check(api, 400, "author and body required", {
 });
 await check(api, 200, "Ada");
 await check(api, 200, "Grace");
-await check("/missing", 404, "not found");
 
 console.log("smoke passed");

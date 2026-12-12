@@ -1,7 +1,0 @@
-name = "portfolio_worker"
-version = "1.0.0"
-target = "javascript"
-source-directories = ["src"]
-
-[features]
-database = ["sqlite"]

@@ -1,7 +1,10 @@
-target = "erlang"
-
+name = "portfolio"
+version = "1.0.0"
+target = "javascript"
 source-directories = ["src"]
 
+[features]
+database = ["sqlite"]
+
 [dependencies]
-cowboy = "~> 2.20.0"
 highlight = { path = "packages/highlight" }

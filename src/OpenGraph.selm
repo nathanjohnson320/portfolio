@@ -1,0 +1,161 @@
+module OpenGraph exposing
+    ( ObjectType(..)
+    , Tags
+    , objectTypeToString
+    , tags
+    , website
+    )
+
+{-| Open Graph and Twitter Card meta tags for HTML documents.
+
+Vendored from Selm stdlib for the JS Worker target (not yet dual-injected).
+Pair with [`Rss`](Rss) for feeds.
+
+```
+Html.node "head"
+    []
+    (Html.node "title" [] [ Html.text "Docs" ]
+        :: OpenGraph.website
+            { title = "Docs"
+            , description = "Learn selm"
+            , url = "https://example.com/docs/"
+            , image = Just "https://example.com/og.png"
+            , siteName = Just "selm"
+            }
+    )
+```
+-}
+
+import Html exposing (Html)
+import Html.Attributes as Attr
+import Html.Document as Doc
+import List
+
+{-| The Open Graph object type written as `og:type`.
+
+```
+OpenGraph.Article
+```
+-}
+type ObjectType
+    = Website
+    | Article
+
+{-| Render an `ObjectType` as its `og:type` value.
+
+```
+OpenGraph.objectTypeToString OpenGraph.Article
+```
+-}
+objectTypeToString : ObjectType -> String
+objectTypeToString objectType =
+    case objectType of
+        Website ->
+            "website"
+
+        Article ->
+            "article"
+
+{-| Fields for Open Graph / Twitter Card tags.
+
+`type_` is the Open Graph object type. `image` and `siteName` are omitted from
+the markup when `Nothing`.
+-}
+type alias Tags =
+    { title : String
+    , description : String
+    , url : String
+    , image : Maybe String
+    , siteName : Maybe String
+    , type_ : ObjectType
+    }
+
+{-| Meta tags for a generic website page (`og:type` is `"website"`).
+
+```
+OpenGraph.website
+    { title = "selm"
+    , description = "Friendly Elm for the BEAM"
+    , url = "https://example.com/"
+    , image = Just "https://example.com/og.png"
+    , siteName = Just "selm"
+    }
+```
+-}
+website : { title : String
+          , description : String
+          , url : String
+          , image : Maybe String
+          , siteName : Maybe String
+          } -> List (Html msg)
+website opts =
+    tags
+        { title = opts.title
+        , description = opts.description
+        , url = opts.url
+        , image = opts.image
+        , siteName = opts.siteName
+        , type_ = Website
+        }
+
+{-| Render Open Graph, Twitter Card, and plain `description` meta tags.
+
+```
+OpenGraph.tags
+    { title = "Quick start"
+    , description = "Install and run selm"
+    , url = "https://example.com/docs/quick-start/"
+    , image = Nothing
+    , siteName = Just "selm"
+    , type_ = Article
+    }
+```
+-}
+tags : Tags -> List (Html msg)
+tags opts =
+    let
+        card =
+            case opts.image of
+                Just _ ->
+                    "summary_large_image"
+
+                Nothing ->
+                    "summary"
+
+        imageTags =
+            case opts.image of
+                Just src ->
+                    [ property "og:image" src, name "twitter:image" src ]
+
+                Nothing ->
+                    []
+
+        siteTags =
+            case opts.siteName of
+                Just site ->
+                    [ property "og:site_name" site ]
+
+                Nothing ->
+                    []
+    in
+    List.concat
+        [ [ name "description" opts.description
+          , property "og:title" opts.title
+          , property "og:description" opts.description
+          , property "og:url" opts.url
+          , property "og:type" (objectTypeToString opts.type_)
+          , name "twitter:card" card
+          , name "twitter:title" opts.title
+          , name "twitter:description" opts.description
+          ]
+        , imageTags
+        , siteTags
+        ]
+
+property : String -> String -> Html msg
+property key value =
+    Doc.meta [ Attr.attribute "property" key, Attr.content value ] []
+
+name : String -> String -> Html msg
+name key value =
+    Doc.meta [ Attr.name key, Attr.content value ] []

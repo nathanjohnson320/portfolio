@@ -1,0 +1,114 @@
+module Rss exposing (Channel, Item, escape, feed)
+
+{-| RSS 2.0 feed strings.
+
+Vendored from Selm stdlib for the JS Worker target (not yet dual-injected).
+Build a [`Channel`](#Channel) and serve [`feed`](#feed) from `Main`.
+
+```
+Rss.feed
+    { title = "Docs"
+    , link = "https://example.com/"
+    , description = "Project documentation"
+    , language = Just "en"
+    , items =
+        [ { title = "Quick start"
+          , link = "https://example.com/docs/quick-start/"
+          , description = "Install and run"
+          , pubDate = Nothing
+          }
+        ]
+    }
+```
+-}
+
+import List
+import String
+
+{-| Channel metadata plus items.
+
+`language` becomes `<language>` when `Just` (for example `"en"`).
+-}
+type alias Channel =
+    { title : String
+    , link : String
+    , description : String
+    , language : Maybe String
+    , items : List Item
+    }
+
+{-| One feed entry.
+
+`pubDate` should be an RFC 822 date string when present
+(for example `"Mon, 01 Jan 2024 00:00:00 GMT"`).
+-}
+type alias Item =
+    { title : String
+    , link : String
+    , description : String
+    , pubDate : Maybe String
+    }
+
+{-| Escape text for XML element and attribute content.
+
+```
+Rss.escape "a < b & \"c\"" == "a &lt; b &amp; &quot;c&quot;"
+```
+-}
+escape : String -> String
+escape text =
+    text
+        |> String.replace "&" "&amp;"
+        |> String.replace "<" "&lt;"
+        |> String.replace ">" "&gt;"
+        |> String.replace "\"" "&quot;"
+        |> String.replace "'" "&apos;"
+
+{-| Render a complete RSS 2.0 document (XML declaration included).
+
+```
+String.contains "<rss version=\"2.0\">" (Rss.feed channel)
+```
+-}
+feed : Channel -> String
+feed channel =
+    let
+        language =
+            case channel.language of
+                Just code ->
+                    "\n    <language>" ++ escape code ++ "</language>"
+
+                Nothing ->
+                    ""
+
+        items =
+            String.join "" (List.map itemXml channel.items)
+    in
+    """<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>""" ++ escape channel.title ++ """</title>
+    <link>""" ++ escape channel.link ++ """</link>
+    <description>""" ++ escape channel.description ++ "</description>" ++ language ++ items ++ """
+  </channel>
+</rss>
+"""
+
+itemXml : Item -> String
+itemXml item =
+    let
+        pub =
+            case item.pubDate of
+                Just date ->
+                    "\n      <pubDate>" ++ escape date ++ "</pubDate>"
+
+                Nothing ->
+                    ""
+    in
+    """
+    <item>
+      <title>""" ++ escape item.title ++ """</title>
+      <link>""" ++ escape item.link ++ """</link>
+      <guid>""" ++ escape item.link ++ """</guid>
+      <description>""" ++ escape item.description ++ "</description>" ++ pub ++ """
+    </item>"""
