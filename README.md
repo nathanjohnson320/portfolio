@@ -4,20 +4,21 @@ Single JavaScript [Selm](https://selm.nathanjohnson320.workers.dev/) Cloudflare 
 
 ## Prerequisites
 
+- Erlang/OTP **29** (for `tools/generate` — BEAM `File` CLI)
 - [Wrangler](https://developers.cloudflare.com/workers/wrangler/install-and-update/) on `PATH`
 - Selm CLI on `PATH` with JS Workers + SQLite + `Html.toString` / `toDocument`
-- Node.js (generate script + smoke)
+- Node.js (smoke harness only)
 
 ## Getting started
 
 ```bash
-node scripts/generate-articles.mjs   # content/articles → src/Generated/*
+(cd tools/generate && selm generate_articles)   # content/articles → src/Generated/*
 selm make
 selm wrangler check
 node smoke.mjs
 ```
 
-`generate-articles.mjs` must run whenever markdown under `content/articles/` or `static/styles.css` changes.
+`generate_articles` must run whenever markdown under `content/articles/` or `static/styles.css` changes. It lives under `tools/generate` (Erlang) because the Worker app is `target = "javascript"` and Selm CLI + `File` still need BEAM.
 
 Local preview of HTML + APIs: `npx wrangler dev` (assets from `./static`). Or use `node smoke.mjs` for API/SSR without Wrangler.
 
@@ -30,7 +31,7 @@ Set a real `RATE_LIMIT_PEPPER` (and `SELM_MAILBOX_TOKEN`) via Wrangler vars/secr
 ## Deploy
 
 ```bash
-node scripts/generate-articles.mjs
+(cd tools/generate && selm generate_articles)
 selm make
 npx wrangler deploy
 ```

@@ -8,6 +8,10 @@ node_modules
 .wrangler/
 .tool-versions
 
+# Generate CLI (BEAM) build artifacts
+/tools/generate/build
+/tools/generate/elm-stuff
+
 # Legacy hybrid export + nested worker build
 /public
 /worker

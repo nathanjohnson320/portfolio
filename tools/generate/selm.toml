@@ -1,0 +1,4 @@
+name = "portfolio_generate"
+version = "1.0.0"
+target = "erlang"
+source-directories = ["src"]
