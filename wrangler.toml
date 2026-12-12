@@ -1,0 +1,32 @@
+name = "portfolio"
+main = "build/js/app.js"
+compatibility_date = "2024-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+# Required for fetch-mailbox fallback (RPC selmMailbox is preferred).
+[vars]
+SELM_MAILBOX_TOKEN = "change-me"
+RATE_LIMIT_PEPPER = "change-me"
+
+[[durable_objects.bindings]]
+name = "APP"
+class_name = "SelmObject"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SelmObject"]
+
+# Binaries and client glue. HTML pages are Html.toDocument from the Worker.
+# Cloudflare serves matching files before the Worker; /api/* and page routes hit Main.
+[assets]
+directory = "./static"
+
+[[routes]]
+pattern = "career.paintbynate.art"
+custom_domain = true
+
+[observability]
+enabled = true
+
+# Required for Workers Builds preview deployments.
+[previews]

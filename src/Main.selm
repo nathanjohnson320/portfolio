@@ -1,11 +1,21 @@
 module Main exposing (main)
 
-{-| Live preview server for the portfolio.
+{-| Cloudflare Worker: Html SSR pages + Durable Object SQLite comments.
+
+Static binaries (images, CSS, …) come from Wrangler `[assets]`. Matching asset
+paths are served by Cloudflare first; everything else hits this `Server.Program`
+gate. Article comments are SSR'd into `/articles/<id>`; the form POSTs back to
+the same path (no client JavaScript).
 -}
 
 import ArticlesData exposing (Article)
+import Bytes.Encode as Encode
+import CommentBox
+import Feed
+import Fetch
 import Generated.Articles as Articles
-import Generated.Styles as Styles
+import Hash
+import Html
 import List
 import Pages.About as AboutPage
 import Pages.Article as ArticlePage
@@ -14,135 +24,191 @@ import Pages.Home as HomePage
 import Pages.Projects as ProjectsPage
 import Pages.Terms as TermsPage
 import Pages.Uses as UsesPage
-import Server exposing (Request, Response, Server)
-import Server.Route as Route exposing
-    ( Total
-    , get
-    , map
-    , methodNotAllowed
-    , notFound
-    , oneOf
-    , s
-    , string
-    , top
-    , (</>)
-    )
-import Site
+import Platform.Cmd as Cmd exposing (Cmd)
+import Platform.Sub as Sub exposing (Sub)
+import Server
+import Server.Env
 import String
+import Supervisor exposing (Strategy(..))
 
-main : Server
+type alias Gate =
+    {}
+
+type GateMsg
+    = NoOp
+
+main : Server.Program
 main =
-    Server.serve handle
+    Server.application
+        { init = init
+        , update = update
+        , subscriptions = subscriptions
+        , handle = handle
+        , supervisor =
+            Supervisor.new OneForOne
+                |> Supervisor.add CommentBox.supervised
+        , config =
+            Server.defaultConfig
+                |> Server.binding "APP"
+        }
 
-type Page
-    = Home
-    | About
-    | Articles
-    | Article String
-    | Projects
-    | Uses
-    | Terms
-    | Styles
-    | Feed
-    | BadMethod
-    | Missing
+init : () -> ( Gate, Cmd GateMsg )
+init _ =
+    ( {}, Cmd.none )
 
-routes : Total Page
-routes =
-    oneOf
-        [ map Home (get top)
-        , map About (get (s "about"))
-        , map Articles (get (s "articles"))
-        , map Article (get (s "articles" </> string))
-        , map Projects (get (s "projects"))
-        , map Uses (get (s "uses"))
-        , map Terms (get (s "terms"))
-        , map Styles (get (s "styles.css"))
-        , map Feed (get (s "feed.xml"))
-        ]
-        |> methodNotAllowed BadMethod
-        |> notFound Missing
+update : GateMsg -> Gate -> ( Gate, Cmd GateMsg )
+update _ model =
+    ( model, Cmd.none )
 
-handle : Request -> Response
-handle req =
+subscriptions : Gate -> Sub GateMsg
+subscriptions _ =
+    Sub.none
+
+handle : Server.Request -> Server.Response
+handle request =
     let
         path =
-            normalize (req.url)
+            normalize (Server.path request)
 
         articles =
             Articles.all
     in
-    case
-        Route.parse routes
-            { method = req.method
-            , url = path
-            , headers = []
-            }
-    of
-        Home ->
-            Server.html 200 [] (HomePage.page articles)
-
-        About ->
-            Server.html 200 [] AboutPage.page
-
-        Articles ->
-            Server.html 200 [] (ArticlesPage.page articles)
-
-        Article id ->
-            case findArticle (dropHtmlSuffix id) articles of
+    case articleIdFromPath path of
+        Just articleId ->
+            case List.find (\post -> post.id == articleId) articles of
                 Just post ->
-                    Server.html 200 [] (ArticlePage.page post)
+                    case Fetch.method request of
+                        Fetch.GET ->
+                            articleGet post
+
+                        Fetch.POST ->
+                            articlePost request post
+
+                        _ ->
+                            Server.text 405 "use GET or POST"
 
                 Nothing ->
-                    Server.empty 404 []
+                    Server.text 404 ("not found: " ++ path)
 
-        Projects ->
-            Server.html 200 [] ProjectsPage.page
+        Nothing ->
+            case Fetch.method request of
+                Fetch.GET ->
+                    pageResponse path articles
 
-        Uses ->
-            Server.html 200 [] UsesPage.page
+                _ ->
+                    Server.text 405 "method not allowed"
 
-        Terms ->
-            Server.html 200 [] TermsPage.page
+pageResponse : String -> List Article -> Server.Response
+pageResponse path articles =
+    case path of
+        "/" ->
+            htmlPage (HomePage.page articles)
 
-        Styles ->
-            Server.string 200 [] "text/css; charset=utf-8" Styles.css
+        "/about" ->
+            htmlPage AboutPage.page
 
-        Feed ->
-            case findFile "feed.xml" Site.files of
-                Just body ->
-                    Server.string 200 [] "application/rss+xml; charset=utf-8" body
+        "/articles" ->
+            htmlPage (ArticlesPage.page articles)
 
-                Nothing ->
-                    Server.empty 404 []
+        "/projects" ->
+            htmlPage ProjectsPage.page
 
-        BadMethod ->
-            Server.empty 405 []
+        "/uses" ->
+            htmlPage UsesPage.page
 
-        Missing ->
-            Server.static "static" path
+        "/terms" ->
+            htmlPage TermsPage.page
 
-findFile : String -> List { path : String, body : () -> String } -> Maybe String
-findFile name list =
-    case list of
-        [] ->
-            Nothing
+        "/feed.xml" ->
+            -- Workers Server only exposes text/html helpers; RSS body is still valid XML.
+            Server.text 200 Feed.xml
 
-        file :: rest ->
-            if file.path == name then
-                Just ((file.body) ())
+        _ ->
+            Server.text 404 ("not found: " ++ path ++ " (static files come from [assets])")
 
-            else
-                findFile name rest
+articleGet : Article -> Server.Response
+articleGet post =
+    Server.callMap CommentBox.subject
+        5000
+        (\r -> CommentBox.List post.id r)
+        (\raw -> htmlPage (ArticlePage.page post (ArticlePage.parseComments raw) ArticlePage.NoNotice))
 
+articlePost : Server.Request -> Article -> Server.Response
+articlePost request post =
+    let
+        clientHash =
+            hashClient request
 
-normalize : String -> String
-normalize url =
-    if String.endsWith "/" url && url /= "/" then
-        String.dropRight 1 url
+        ( author, body ) =
+            parseFormComment (Server.bodyText request)
+    in
+    if String.isEmpty author || String.isEmpty body then
+        articleWithNotice post (ArticlePage.BadRequest "Name and comment are required.")
+
+    else if String.length author > 80 then
+        articleWithNotice post (ArticlePage.BadRequest "Name is too long.")
+
+    else if String.length body > 4000 then
+        articleWithNotice post (ArticlePage.BadRequest "Comment is too long.")
 
     else
-        url
+        Server.callMap CommentBox.subject
+            5000
+            (\r -> CommentBox.Add post.id author body clientHash r)
+            (\msg -> mapAddThenRender post msg)
+
+mapAddThenRender : Article -> String -> Server.Response
+mapAddThenRender post msg =
+    if msg == "rate_limited" then
+        articleWithNotice post ArticlePage.RateLimited
+
+    else if String.startsWith "created:" msg then
+        articleWithNotice post ArticlePage.Posted
+
+    else
+        articleWithNotice post (ArticlePage.Failed msg)
+
+{-| Load comments then SSR the article (used after POST and for validation errors). -}
+articleWithNotice : Article -> ArticlePage.Notice -> Server.Response
+articleWithNotice post notice =
+    Server.callMap CommentBox.subject
+        5000
+        (\r -> CommentBox.List post.id r)
+        (\raw -> htmlPage (ArticlePage.page post (ArticlePage.parseComments raw) notice))
+
+htmlPage : Html.Html msg -> Server.Response
+htmlPage view =
+    Server.html 200 (Html.toDocument view)
+
+normalize : String -> String
+normalize path =
+    if path /= "/" && String.endsWith "/" path then
+        String.dropRight 1 path
+
+    else
+        path
+
+articleIdFromPath : String -> Maybe String
+articleIdFromPath path =
+    let
+        prefix =
+            "/articles/"
+    in
+    if String.startsWith prefix path then
+        let
+            rest =
+                String.dropLeft (String.length prefix) path
+                    |> dropHtmlSuffix
+                    |> String.trim
+        in
+        if rest == "" || String.contains "/" rest then
+            Nothing
+
+        else
+            Just rest
+
+    else
+        Nothing
 
 dropHtmlSuffix : String -> String
 dropHtmlSuffix id =
@@ -152,6 +218,99 @@ dropHtmlSuffix id =
     else
         id
 
-findArticle : String -> List Article -> Maybe Article
-findArticle id list =
-    List.find (\post -> post.id == id) list
+hashClient : Server.Request -> String
+hashClient request =
+    let
+        pepper =
+            case Server.Env.get "RATE_LIMIT_PEPPER" of
+                Just value ->
+                    value
+
+                Nothing ->
+                    case Server.Env.get "SELM_MAILBOX_TOKEN" of
+                        Just value ->
+                            value
+
+                        Nothing ->
+                            "change-me"
+
+        payload =
+            pepper ++ ":" ++ connectingIp request
+    in
+    Hash.toHex (Hash.sha256 (Encode.encode (Encode.string payload)))
+
+connectingIp : Server.Request -> String
+connectingIp request =
+    case Server.requestHeader request "cf-connecting-ip" of
+        Just ip ->
+            String.trim ip
+
+        Nothing ->
+            case Server.requestHeader request "x-forwarded-for" of
+                Just forwarded ->
+                    forwarded
+                        |> String.split ","
+                        |> List.head
+                        |> Maybe.withDefault ""
+                        |> String.trim
+                        |> nonemptyOrUnknown
+
+                Nothing ->
+                    "unknown"
+
+nonemptyOrUnknown : String -> String
+nonemptyOrUnknown value =
+    if value == "" then
+        "unknown"
+
+    else
+        value
+
+{-| HTML form posts `application/x-www-form-urlencoded` (`author` + `body`). -}
+parseFormComment : String -> ( String, String )
+parseFormComment raw =
+    ( formField "author" raw, formField "body" raw )
+
+formField : String -> String -> String
+formField name raw =
+    let
+        prefix =
+            name ++ "="
+    in
+    case
+        List.filterMap
+            (\pair ->
+                if String.startsWith prefix pair then
+                    Just (percentDecode (String.dropLeft (String.length prefix) pair))
+
+                else
+                    Nothing
+            )
+            (String.split "&" raw)
+    of
+        value :: _ ->
+            String.trim (String.replace "+" " " value)
+
+        [] ->
+            ""
+
+percentDecode : String -> String
+percentDecode value =
+    value
+        |> String.replace "%0A" "\n"
+        |> String.replace "%0D" ""
+        |> String.replace "%20" " "
+        |> String.replace "%27" "'"
+        |> String.replace "%22" "\""
+        |> String.replace "%2C" ","
+        |> String.replace "%3A" ":"
+        |> String.replace "%3B" ";"
+        |> String.replace "%3F" "?"
+        |> String.replace "%21" "!"
+        |> String.replace "%28" "("
+        |> String.replace "%29" ")"
+        |> String.replace "%2F" "/"
+        |> String.replace "%40" "@"
+        |> String.replace "%26" "&"
+        |> String.replace "%3D" "="
+        |> String.replace "%25" "%"

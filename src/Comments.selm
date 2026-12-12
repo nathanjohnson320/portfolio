@@ -1,0 +1,113 @@
+module Comments exposing (add, ensure, listLines, recentCount)
+
+{-| SQLite `comments` table for portfolio blog posts.
+
+Rate limiting uses `client_hash` (SHA-256 of pepper + IP, computed in `Main`).
+Raw IPs are never stored.
+-}
+
+import Database.Sql as Sql
+import Json.Decode as Decode
+import Json.Encode as Encode
+
+ddl : String
+ddl =
+    """
+CREATE TABLE IF NOT EXISTS comments (
+  id INTEGER NOT NULL PRIMARY KEY,
+  article_id VARCHAR NOT NULL,
+  author VARCHAR NOT NULL,
+  body VARCHAR NOT NULL,
+  client_hash VARCHAR NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT (datetime('now'))
+)
+"""
+
+{-| Force left-to-right evaluation of kernel side effects (Elm may reorder `let`). -}
+seq : () -> a -> a
+seq _ value =
+    value
+
+ensure : () -> ()
+ensure _ =
+    Sql.migrate 1 ddl
+
+add : Int -> String -> String -> String -> String -> Result String ()
+add id articleId author body clientHash =
+    seq (ensure ())
+        (Ok
+            (Sql.exec
+                "INSERT INTO comments (id, article_id, author, body, client_hash) VALUES (?, ?, ?, ?, ?)"
+                [ Encode.int id
+                , Encode.string articleId
+                , Encode.string author
+                , Encode.string body
+                , Encode.string clientHash
+                ]
+            )
+        )
+
+recentCount : String -> String -> Result String Int
+recentCount articleId clientHash =
+    seq (ensure ())
+        (case
+            Sql.query
+                "SELECT COUNT(*) AS n FROM comments WHERE article_id = ? AND client_hash = ? AND created_at > datetime('now', '-1 hour')"
+                [ Encode.string articleId, Encode.string clientHash ]
+         of
+            row :: _ ->
+                case Decode.decodeValue (Decode.field "n" Decode.int) row of
+                    Ok n ->
+                        Ok n
+
+                    Err err ->
+                        Err (Decode.errorToString err)
+
+            [] ->
+                Ok 0
+        )
+
+{-| Prefer raw `Sql.query` over `Repo.transaction`: Workers SQLite rejects
+SQL `BEGIN`/`COMMIT` that Repo issues (use storage.transactionSync instead).
+-}
+listLines : String -> Result String (List String)
+listLines articleId =
+    seq (ensure ())
+        (decodeLines
+            (Sql.query
+                "SELECT id, author, body, created_at FROM comments WHERE article_id = ? ORDER BY created_at DESC"
+                [ Encode.string articleId ]
+            )
+            []
+        )
+
+decodeLines : List Decode.Value -> List String -> Result String (List String)
+decodeLines rows acc =
+    case rows of
+        [] ->
+            Ok (List.reverse acc)
+
+        row :: rest ->
+            case Decode.decodeValue lineDecoder row of
+                Ok line ->
+                    decodeLines rest (line :: acc)
+
+                Err err ->
+                    Err (Decode.errorToString err)
+
+lineDecoder : Decode.Decoder String
+lineDecoder =
+    Decode.map4
+        (\id author createdAt body ->
+            String.fromInt id
+                ++ "\t"
+                ++ author
+                ++ "\t"
+                ++ createdAt
+                ++ "\t"
+                ++ body
+        )
+        (Decode.field "id" Decode.int)
+        (Decode.field "author" Decode.string)
+        (Decode.field "created_at" Decode.string)
+        (Decode.field "body" Decode.string)

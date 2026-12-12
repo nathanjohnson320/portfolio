@@ -1,0 +1,12 @@
+{
+  "lock_version": 2,
+  "hex": {
+    "thoas": {
+      "checksum": "e38697edffd6e91bd12cea41b155115282630075c2a727e7a6b2947f5408b86a",
+      "organization": null,
+      "requirements": {},
+      "version": "1.2.1"
+    }
+  },
+  "elm": {}
+}

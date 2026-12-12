@@ -1,4 +1,4 @@
-module Pages.Article exposing (page)
+module Pages.Article exposing (Comment, Notice(..), page, parseComments)
 
 import ArticlesData exposing (Article)
 import Html exposing (Html)
@@ -6,9 +6,25 @@ import Html.Attributes as Attr
 import Layout
 import Markdown
 import OpenGraph
+import String
 
-page : Article -> Html msg
-page post =
+type alias Comment =
+    { id : String
+    , author : String
+    , createdAt : String
+    , body : String
+    }
+
+{-| Flash above the comments form after a POST. -}
+type Notice
+    = NoNotice
+    | Posted
+    | RateLimited
+    | BadRequest String
+    | Failed String
+
+page : Article -> List Comment -> Notice -> Html msg
+page post comments notice =
     Layout.layout
         { title = post.title
         , description = post.description
@@ -21,5 +37,114 @@ page post =
             , Html.h1 [] [ Html.text post.title ]
             , Html.node "time" [] [ Html.text (ArticlesData.formatDate post.date) ]
             , Html.div [ Attr.class "article-body" ] [ Markdown.toHtml post.body ]
+            , commentsSection post.id comments notice
             ]
         )
+
+commentsSection : String -> List Comment -> Notice -> Html msg
+commentsSection articleId comments notice =
+    Html.section
+        [ Attr.class "comments"
+        , Attr.id "comments"
+        ]
+        [ Html.h2 [] [ Html.text "Comments" ]
+        , noticeView notice
+        , commentsList comments
+        , Html.form
+            [ Attr.class "comment-form"
+            , Attr.method "post"
+            , Attr.action ("/articles/" ++ articleId)
+            ]
+            [ Html.label [ Attr.for "comment-author" ] [ Html.text "Name" ]
+            , Html.input
+                [ Attr.id "comment-author"
+                , Attr.name "author"
+                , Attr.type_ "text"
+                , Attr.attribute "required" ""
+                , Attr.attribute "maxlength" "80"
+                , Attr.attribute "autocomplete" "nickname"
+                ]
+                []
+            , Html.label [ Attr.for "comment-body" ] [ Html.text "Comment" ]
+            , Html.textarea
+                [ Attr.id "comment-body"
+                , Attr.name "body"
+                , Attr.attribute "required" ""
+                , Attr.attribute "rows" "4"
+                , Attr.attribute "maxlength" "4000"
+                ]
+                []
+            , Html.button [ Attr.type_ "submit" ] [ Html.text "Post comment" ]
+            ]
+        , Html.p [ Attr.class "comments-note" ]
+            [ Html.text "One comment per article per hour." ]
+        ]
+
+noticeView : Notice -> Html msg
+noticeView notice =
+    case notice of
+        NoNotice ->
+            Html.text ""
+
+        Posted ->
+            Html.p [ Attr.class "comments-status", Attr.attribute "data-state" "ok" ]
+                [ Html.text "Thanks — your comment was posted." ]
+
+        RateLimited ->
+            Html.p [ Attr.class "comments-status", Attr.attribute "data-state" "error" ]
+                [ Html.text "One comment per article per hour." ]
+
+        BadRequest message ->
+            Html.p [ Attr.class "comments-status", Attr.attribute "data-state" "error" ]
+                [ Html.text message ]
+
+        Failed message ->
+            Html.p [ Attr.class "comments-status", Attr.attribute "data-state" "error" ]
+                [ Html.text message ]
+
+commentsList : List Comment -> Html msg
+commentsList comments =
+    Html.div [ Attr.class "comments-list" ]
+        (case comments of
+            [] ->
+                [ Html.p [ Attr.class "comments-empty" ] [ Html.text "No comments yet." ] ]
+
+            _ ->
+                List.map commentView comments
+        )
+
+commentView : Comment -> Html msg
+commentView comment =
+    Html.article [ Attr.class "comment" ]
+        [ Html.header [ Attr.class "comment-meta" ]
+            [ Html.span [ Attr.class "comment-author" ] [ Html.text comment.author ]
+            , Html.node "time"
+                [ Attr.attribute "datetime" comment.createdAt ]
+                [ Html.text (comment.createdAt ++ " UTC") ]
+            ]
+        , Html.p [ Attr.class "comment-body" ] [ Html.text comment.body ]
+        ]
+
+{-| Parse CommentBox `List` reply: lines of `id\\tauthor\\tcreatedAt\\tbody`. -}
+parseComments : String -> List Comment
+parseComments raw =
+    String.split "\n" raw
+        |> List.filterMap parseCommentLine
+
+parseCommentLine : String -> Maybe Comment
+parseCommentLine line =
+    case String.split "\t" line of
+        id :: author :: createdAt :: bodyParts ->
+            if id == "" || author == "" then
+                Nothing
+
+            else
+                Just
+                    { id = id
+                    , author = author
+                    , createdAt = createdAt
+                    , body = String.join "\t" bodyParts
+                    }
+
+        _ ->
+            Nothing

@@ -1,6 +1,6 @@
 module Feed exposing (xml)
 
-{-| RSS feed for articles.
+{-| RSS feed for articles (served at `/feed.xml`).
 -}
 
 import ArticlesData exposing (Article)

@@ -1,0 +1,65 @@
+module CommentBox exposing (Msg(..), subject, supervised)
+
+{-| Durable Object mailbox for blog comments in SQLite. -}
+
+import Comments
+import Server exposing (Outcome(..), Subject)
+import Supervision exposing (ChildSpecification)
+
+type Msg
+    = Add String String String String (Subject String)
+    | List String (Subject String)
+
+mailbox : Server.Name Msg
+mailbox =
+    Server.newName "comments"
+
+worker : Server.Worker Msg Int
+worker =
+    Server.durable
+        { name = mailbox
+        , init = \_ -> 1
+        , migrate = Server.rejectMigrate
+        , onMessage = onMessage
+        , onAlarm = onAlarm
+        }
+
+subject : Subject Msg
+subject =
+    worker.subject
+
+supervised : ChildSpecification Int
+supervised =
+    worker.child
+
+onMessage : Msg -> Int -> Outcome Int String
+onMessage msg nextId =
+    case msg of
+        Add articleId author body clientHash reply ->
+            case Comments.recentCount articleId clientHash of
+                Ok count ->
+                    if count > 0 then
+                        Server.reply nextId reply "rate_limited"
+
+                    else
+                        case Comments.add nextId articleId author body clientHash of
+                            Ok () ->
+                                Server.reply (nextId + 1) reply ("created:" ++ String.fromInt nextId)
+
+                            Err _ ->
+                                Crash
+
+                Err _ ->
+                    Crash
+
+        List articleId reply ->
+            case Comments.listLines articleId of
+                Ok lines ->
+                    Server.reply nextId reply (String.join "\n" lines)
+
+                Err _ ->
+                    Crash
+
+onAlarm : Int -> Outcome Int String
+onAlarm nextId =
+    Continue nextId Nothing

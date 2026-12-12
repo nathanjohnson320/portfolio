@@ -1,30 +1,39 @@
 # Portfolio + Blog
 
-Static site built with [Selm](https://selm.nathanjohnson320.workers.dev/) (BEAM Html SSR + `selm export`), deployed to Cloudflare.
+Single JavaScript [Selm](https://selm.nathanjohnson320.workers.dev/) Cloudflare Worker: `Html.toDocument` SSR for pages, Durable Object SQLite for article comments. Static binaries (images, CSS) come from Wrangler `[assets]`.
 
 ## Prerequisites
 
-- Erlang/OTP **29** (see [`.tool-versions`](.tool-versions))
-- [Wrangler](https://developers.cloudflare.com/workers/wrangler/install-and-update/) on `PATH` (for `selm deploy`)
-- The Selm CLI on `PATH` — see the [quick start](https://selm.nathanjohnson320.workers.dev/docs/quick-start)
+- Erlang/OTP **29** (for `tools/generate` — BEAM `File` CLI)
+- [Wrangler](https://developers.cloudflare.com/workers/wrangler/install-and-update/) on `PATH`
+- Selm CLI on `PATH` with JS Workers + SQLite + `Html.toString` / `toDocument` (emits `SelmObject extends DurableObject`)
+- Node.js (smoke harness only)
 
 ## Getting started
 
 ```bash
-selm generate_articles   # content/articles → Generated/Articles.selm (+ CSS embed)
-selm check
-selm export --out public
-selm run                 # preview at http://127.0.0.1:3000
+(cd tools/generate && selm generate_articles)   # content/articles → src/Generated/*
+selm make
+selm wrangler check
+node smoke.mjs
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000).
+`generate_articles` must run whenever markdown under `content/articles/` or `static/styles.css` changes. It lives under `tools/generate` (Erlang) because the Worker app is `target = "javascript"` and Selm CLI + `File` still need BEAM.
 
-`generate_articles` must run whenever markdown under `content/articles/` or `static/styles.css` changes.
+Local preview: `npx wrangler dev` (assets from `./static`). Or use `node smoke.mjs` for SSR without Wrangler.
+
+## Comments
+
+Article pages SSR the comment list from Durable Object SQLite. The form POSTs back to `/articles/<id>` (no client JavaScript). Rate limit: one comment per article per hour per client (`SHA-256(RATE_LIMIT_PEPPER ++ ":" ++ IP)` — raw IPs are not stored).
+
+Set a real `RATE_LIMIT_PEPPER` (and `SELM_MAILBOX_TOKEN`) via Wrangler vars/secrets before production deploy.
 
 ## Deploy
 
 ```bash
-selm deploy
+(cd tools/generate && selm generate_articles)
+selm make
+npx wrangler deploy
 ```
 
-Runs `generate_articles`, `export --out public`, then `wrangler deploy`.
+Commit `build/js/app.js` after `selm make` so Cloudflare Workers Builds can deploy without a Selm toolchain.
