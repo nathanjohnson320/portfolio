@@ -76,8 +76,6 @@ commentsSection articleId comments notice =
                 []
             , Html.button [ Attr.type_ "submit" ] [ Html.text "Post comment" ]
             ]
-        , Html.p [ Attr.class "comments-note" ]
-            [ Html.text "One comment per article per hour." ]
         ]
 
 noticeView : Notice -> Html msg
