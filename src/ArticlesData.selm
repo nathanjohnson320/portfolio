@@ -4,6 +4,7 @@ module ArticlesData exposing (Article, formatDate, formatDateTime, toIso8601Utc)
 -}
 
 import NaiveDateTime
+import Parser exposing ((|.), (|=), Parser)
 import String
 import Time exposing (Month(..), Posix)
 
@@ -14,6 +15,17 @@ type alias Article =
     , description : String
     , date : String
     , body : String
+    }
+
+
+type alias UtcParts =
+    { year : Int
+    , month : Month
+    , day : Int
+    , hour : Int
+    , minute : Int
+    , second : Int
+    , millis : Int
     }
 
 
@@ -60,92 +72,55 @@ toIso8601Utc raw =
 
 posixFromSqliteUtc : String -> Maybe Posix
 posixFromSqliteUtc raw =
-    case parseSqliteUtc raw of
-        Nothing ->
-            Nothing
-
-        Just parts ->
-            case NaiveDateTime.fromParts parts of
-                Nothing ->
-                    Nothing
-
-                Just naive ->
-                    Result.toMaybe (NaiveDateTime.toPosix Time.utc naive)
+    Parser.run sqliteUtc (String.trim raw)
+        |> Result.toMaybe
+        |> Maybe.andThen NaiveDateTime.fromParts
+        |> Maybe.andThen (NaiveDateTime.toPosix Time.utc >> Result.toMaybe)
 
 
-parseSqliteUtc :
-    String
-    ->
-        Maybe
-            { year : Int
-            , month : Month
-            , day : Int
-            , hour : Int
-            , minute : Int
-            , second : Int
-            , millis : Int
-            }
-parseSqliteUtc raw =
-    case String.split " " (String.trim raw) of
-        date :: time :: [] ->
-            case ( String.split "-" date, String.split ":" time ) of
-                ( yearStr :: monthStr :: dayStr :: [], hourStr :: minuteStr :: secondAndRest ) ->
-                    let
-                        secondStr =
-                            case secondAndRest of
-                                s :: _ ->
-                                    case String.split "." s of
-                                        whole :: _ ->
-                                            whole
+{-| `2026-12-12 17:31:36` or `2026-12-12 17:31:36.123`
+-}
+sqliteUtc : Parser UtcParts
+sqliteUtc =
+    Parser.succeed UtcParts
+        |= Parser.int
+        |. Parser.symbol "-"
+        |= monthParser
+        |. Parser.symbol "-"
+        |= Parser.int
+        |. Parser.symbol " "
+        |= Parser.int
+        |. Parser.symbol ":"
+        |= Parser.int
+        |. Parser.symbol ":"
+        |= Parser.int
+        |. optionalFraction
+        |= Parser.succeed 0
+        |. Parser.end
 
-                                        [] ->
-                                            "0"
 
-                                [] ->
-                                    "0"
-                    in
-                    String.toInt yearStr
-                        |> Maybe.andThen
-                            (\year ->
-                                String.toInt monthStr
-                                    |> Maybe.andThen
-                                        (\monthNum ->
-                                            String.toInt dayStr
-                                                |> Maybe.andThen
-                                                    (\day ->
-                                                        String.toInt hourStr
-                                                            |> Maybe.andThen
-                                                                (\hour ->
-                                                                    String.toInt minuteStr
-                                                                        |> Maybe.andThen
-                                                                            (\minute ->
-                                                                                String.toInt secondStr
-                                                                                    |> Maybe.andThen
-                                                                                        (\second ->
-                                                                                            monthFromInt monthNum
-                                                                                                |> Maybe.map
-                                                                                                    (\month ->
-                                                                                                        { year = year
-                                                                                                        , month = month
-                                                                                                        , day = day
-                                                                                                        , hour = hour
-                                                                                                        , minute = minute
-                                                                                                        , second = second
-                                                                                                        , millis = 0
-                                                                                                        }
-                                                                                                    )
-                                                                                        )
-                                                                            )
-                                                                )
-                                                    )
-                                        )
-                            )
+monthParser : Parser Month
+monthParser =
+    Parser.int
+        |> Parser.andThen
+            (\n ->
+                case monthFromInt n of
+                    Just value ->
+                        Parser.succeed value
 
-                _ ->
-                    Nothing
+                    Nothing ->
+                        Parser.problem "month out of range"
+            )
 
-        _ ->
-            Nothing
+
+optionalFraction : Parser ()
+optionalFraction =
+    Parser.oneOf
+        [ Parser.succeed ()
+            |. Parser.symbol "."
+            |. Parser.chompWhile Char.isDigit
+        , Parser.succeed ()
+        ]
 
 
 monthFromInt : Int -> Maybe Month
@@ -192,8 +167,8 @@ monthFromInt n =
 
 
 monthName : String -> String
-monthName month =
-    case String.toInt month of
+monthName monthStr =
+    case String.toInt monthStr of
         Just 1 ->
             "January"
 
@@ -231,4 +206,4 @@ monthName month =
             "December"
 
         _ ->
-            month
+            monthStr

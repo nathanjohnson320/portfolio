@@ -10523,8 +10523,8 @@ var $author$project$Markdown$toHtml = function (source) {
 var $author$project$OpenGraph$Article = {$: 'Article'};
 var $selm$html$Html$article = _VirtualDom_node('article');
 var $selm$core$String$toInt = _String_toInt;
-var $author$project$ArticlesData$monthName = function (month) {
-	var _v0 = $selm$core$String$toInt(month);
+var $author$project$ArticlesData$monthName = function (monthStr) {
+	var _v0 = $selm$core$String$toInt(monthStr);
 	_v0$12:
 	while (true) {
 		if (_v0.$ === 'Just') {
@@ -10560,7 +10560,7 @@ var $author$project$ArticlesData$monthName = function (month) {
 			break _v0$12;
 		}
 	}
-	return month;
+	return monthStr;
 };
 var $author$project$ArticlesData$formatDate = function (date) {
 	var _v0 = A2($selm$core$String$split, '-', date);
@@ -11776,6 +11776,15 @@ var $selm$time$Time$format = F3(
 			return template;
 		}
 	});
+var $selm$core$Maybe$andThen = F2(
+	function (callback, maybeValue) {
+		if (maybeValue.$ === 'Just') {
+			var value = maybeValue.a;
+			return callback(value);
+		} else {
+			return $selm$core$Maybe$Nothing;
+		}
+	});
 var $selm$core$Result$toMaybe = function (result) {
 	if (result.$ === 'Ok') {
 		var v = result.a;
@@ -11962,6 +11971,11 @@ var $selm$time$NaiveDateTime$toPosix = F2(
 			parts.millis))))));
 		return ok ? $selm$core$Result$Ok(candidate) : $selm$core$Result$Err('local time is missing or ambiguous in this zone');
 	});
+var $selm$core$Basics$composeR = F3(
+	function (f, g, x) {
+		return g(
+			f(x));
+	});
 var $selm$time$Date$diffDays = F2(
 	function (_v0, _v1) {
 		var from = _v0.a;
@@ -12016,14 +12030,171 @@ var $selm$time$NaiveDateTime$fromParts = function (parts) {
 			$selm$time$NaiveDateTime$NaiveDateTime(dayMillis + tod));
 	}
 };
-var $selm$core$Maybe$andThen = F2(
-	function (callback, maybeValue) {
-		if (maybeValue.$ === 'Just') {
-			var value = maybeValue.a;
-			return callback(value);
+var $selm$parser$Parser$Advanced$consumeBase = _Parser_consumeBase;
+var $selm$parser$Parser$Advanced$bumpOffset = F2(
+	function (newOffset, s) {
+		return {col: s.col + (newOffset - s.offset), row: s.row, src: s.src, indent: s.indent, offset: newOffset, context: s.context};
+	});
+var $selm$parser$Parser$Advanced$finalizeInt = F5(
+	function (invalid, handler, startOffset, _v0, s) {
+		var endOffset = _v0.a;
+		var n = _v0.b;
+		if (handler.$ === 'Err') {
+			var x = handler.a;
+			return A2(
+				$selm$parser$Parser$Advanced$Bad,
+				true,
+				A2($selm$parser$Parser$Advanced$fromState, s, x));
 		} else {
-			return $selm$core$Maybe$Nothing;
+			var toValue = handler.a;
+			return _Utils_eq(startOffset, endOffset) ? A2(
+				$selm$parser$Parser$Advanced$Bad,
+				_Utils_cmp(s.offset, startOffset) < 0,
+				A2($selm$parser$Parser$Advanced$fromState, s, invalid)) : A3(
+				$selm$parser$Parser$Advanced$Good,
+				true,
+				toValue(n),
+				A2($selm$parser$Parser$Advanced$bumpOffset, endOffset, s));
 		}
+	});
+var $selm$parser$Parser$Advanced$isAsciiCode = _Parser_isAsciiCode;
+var $selm$parser$Parser$Advanced$consumeBase16 = _Parser_consumeBase16;
+var $selm$core$String$toFloat = _String_toFloat;
+var $selm$parser$Parser$Advanced$fromInfo = F4(
+	function (row, col, x, context) {
+		return A2(
+			$selm$parser$Parser$Advanced$AddRight,
+			$selm$parser$Parser$Advanced$Empty,
+			A4($selm$parser$Parser$Advanced$DeadEnd, row, col, x, context));
+	});
+var $selm$parser$Parser$Advanced$chompBase10 = _Parser_chompBase10;
+var $selm$parser$Parser$Advanced$consumeExp = F2(
+	function (offset, src) {
+		if (A3($selm$parser$Parser$Advanced$isAsciiCode, 101, offset, src) || A3($selm$parser$Parser$Advanced$isAsciiCode, 69, offset, src)) {
+			var eOffset = offset + 1;
+			var expOffset = (A3($selm$parser$Parser$Advanced$isAsciiCode, 43, eOffset, src) || A3($selm$parser$Parser$Advanced$isAsciiCode, 45, eOffset, src)) ? (eOffset + 1) : eOffset;
+			var newOffset = A2($selm$parser$Parser$Advanced$chompBase10, expOffset, src);
+			return _Utils_eq(expOffset, newOffset) ? (-newOffset) : newOffset;
+		} else {
+			return offset;
+		}
+	});
+var $selm$parser$Parser$Advanced$consumeDotAndExp = F2(
+	function (offset, src) {
+		return A3($selm$parser$Parser$Advanced$isAsciiCode, 46, offset, src) ? A2(
+			$selm$parser$Parser$Advanced$consumeExp,
+			A2($selm$parser$Parser$Advanced$chompBase10, offset + 1, src),
+			src) : A2($selm$parser$Parser$Advanced$consumeExp, offset, src);
+	});
+var $selm$parser$Parser$Advanced$finalizeFloat = F6(
+	function (invalid, expecting, intSettings, floatSettings, intPair, s) {
+		var intOffset = intPair.a;
+		var floatOffset = A2($selm$parser$Parser$Advanced$consumeDotAndExp, intOffset, s.src);
+		if (floatOffset < 0) {
+			return A2(
+				$selm$parser$Parser$Advanced$Bad,
+				true,
+				A4($selm$parser$Parser$Advanced$fromInfo, s.row, s.col - (floatOffset + s.offset), invalid, s.context));
+		} else {
+			if (_Utils_eq(s.offset, floatOffset)) {
+				return A2(
+					$selm$parser$Parser$Advanced$Bad,
+					false,
+					A2($selm$parser$Parser$Advanced$fromState, s, expecting));
+			} else {
+				if (_Utils_eq(intOffset, floatOffset)) {
+					return A5($selm$parser$Parser$Advanced$finalizeInt, invalid, intSettings, s.offset, intPair, s);
+				} else {
+					if (floatSettings.$ === 'Err') {
+						var x = floatSettings.a;
+						return A2(
+							$selm$parser$Parser$Advanced$Bad,
+							true,
+							A2($selm$parser$Parser$Advanced$fromState, s, invalid));
+					} else {
+						var toValue = floatSettings.a;
+						var _v1 = $selm$core$String$toFloat(
+							A3($selm$core$String$slice, s.offset, floatOffset, s.src));
+						if (_v1.$ === 'Nothing') {
+							return A2(
+								$selm$parser$Parser$Advanced$Bad,
+								true,
+								A2($selm$parser$Parser$Advanced$fromState, s, invalid));
+						} else {
+							var n = _v1.a;
+							return A3(
+								$selm$parser$Parser$Advanced$Good,
+								true,
+								toValue(n),
+								A2($selm$parser$Parser$Advanced$bumpOffset, floatOffset, s));
+						}
+					}
+				}
+			}
+		}
+	});
+var $selm$parser$Parser$Advanced$number = function (c) {
+	return $selm$parser$Parser$Advanced$Parser(
+		function (s) {
+			if (A3($selm$parser$Parser$Advanced$isAsciiCode, 48, s.offset, s.src)) {
+				var zeroOffset = s.offset + 1;
+				var baseOffset = zeroOffset + 1;
+				return A3($selm$parser$Parser$Advanced$isAsciiCode, 120, zeroOffset, s.src) ? A5(
+					$selm$parser$Parser$Advanced$finalizeInt,
+					c.invalid,
+					c.hex,
+					baseOffset,
+					A2($selm$parser$Parser$Advanced$consumeBase16, baseOffset, s.src),
+					s) : (A3($selm$parser$Parser$Advanced$isAsciiCode, 111, zeroOffset, s.src) ? A5(
+					$selm$parser$Parser$Advanced$finalizeInt,
+					c.invalid,
+					c.octal,
+					baseOffset,
+					A3($selm$parser$Parser$Advanced$consumeBase, 8, baseOffset, s.src),
+					s) : (A3($selm$parser$Parser$Advanced$isAsciiCode, 98, zeroOffset, s.src) ? A5(
+					$selm$parser$Parser$Advanced$finalizeInt,
+					c.invalid,
+					c.binary,
+					baseOffset,
+					A3($selm$parser$Parser$Advanced$consumeBase, 2, baseOffset, s.src),
+					s) : A6(
+					$selm$parser$Parser$Advanced$finalizeFloat,
+					c.invalid,
+					c.expecting,
+					c._int,
+					c._float,
+					_Utils_Tuple2(zeroOffset, 0),
+					s)));
+			} else {
+				return A6(
+					$selm$parser$Parser$Advanced$finalizeFloat,
+					c.invalid,
+					c.expecting,
+					c._int,
+					c._float,
+					A3($selm$parser$Parser$Advanced$consumeBase, 10, s.offset, s.src),
+					s);
+			}
+		});
+};
+var $selm$parser$Parser$Advanced$int = F2(
+	function (expecting, invalid) {
+		return $selm$parser$Parser$Advanced$number(
+			{
+				hex: $selm$core$Result$Err(invalid),
+				_int: $selm$core$Result$Ok($selm$core$Basics$identity),
+				_float: $selm$core$Result$Err(invalid),
+				octal: $selm$core$Result$Err(invalid),
+				binary: $selm$core$Result$Err(invalid),
+				invalid: invalid,
+				expecting: expecting
+			});
+	});
+var $selm$parser$Parser$ExpectingInt = {$: 'ExpectingInt'};
+var $selm$parser$Parser$int = A2($selm$parser$Parser$Advanced$int, $selm$parser$Parser$ExpectingInt, $selm$parser$Parser$ExpectingInt);
+var $author$project$ArticlesData$UtcParts = F7(
+	function (year, month, day, hour, minute, second, millis) {
+		return {day: day, hour: hour, year: year, month: month, millis: millis, minute: minute, second: second};
 	});
 var $author$project$ArticlesData$monthFromInt = function (n) {
 	switch (n) {
@@ -12055,102 +12226,64 @@ var $author$project$ArticlesData$monthFromInt = function (n) {
 			return $selm$core$Maybe$Nothing;
 	}
 };
-var $author$project$ArticlesData$parseSqliteUtc = function (raw) {
-	var _v0 = A2(
-		$selm$core$String$split,
-		' ',
-		$selm$core$String$trim(raw));
-	if ((_v0.b && _v0.b.b) && (!_v0.b.b.b)) {
-		var date = _v0.a;
-		var _v1 = _v0.b;
-		var time = _v1.a;
-		var _v2 = _Utils_Tuple2(
-			A2($selm$core$String$split, '-', date),
-			A2($selm$core$String$split, ':', time));
-		if (((((_v2.a.b && _v2.a.b.b) && _v2.a.b.b.b) && (!_v2.a.b.b.b.b)) && _v2.b.b) && _v2.b.b.b) {
-			var _v3 = _v2.a;
-			var yearStr = _v3.a;
-			var _v4 = _v3.b;
-			var monthStr = _v4.a;
-			var _v5 = _v4.b;
-			var dayStr = _v5.a;
-			var _v6 = _v2.b;
-			var hourStr = _v6.a;
-			var _v7 = _v6.b;
-			var minuteStr = _v7.a;
-			var secondAndRest = _v7.b;
-			var secondStr = function () {
-				if (secondAndRest.b) {
-					var s = secondAndRest.a;
-					var _v9 = A2($selm$core$String$split, '.', s);
-					if (_v9.b) {
-						var whole = _v9.a;
-						return whole;
-					} else {
-						return '0';
-					}
-				} else {
-					return '0';
-				}
-			}();
-			return A2(
-				$selm$core$Maybe$andThen,
-				function (year) {
-					return A2(
-						$selm$core$Maybe$andThen,
-						function (monthNum) {
-							return A2(
-								$selm$core$Maybe$andThen,
-								function (day) {
-									return A2(
-										$selm$core$Maybe$andThen,
-										function (hour) {
-											return A2(
-												$selm$core$Maybe$andThen,
-												function (minute) {
-													return A2(
-														$selm$core$Maybe$andThen,
-														function (second) {
-															return A2(
-																$selm$core$Maybe$map,
-																function (month) {
-																	return {day: day, hour: hour, year: year, month: month, millis: 0, minute: minute, second: second};
-																},
-																$author$project$ArticlesData$monthFromInt(monthNum));
-														},
-														$selm$core$String$toInt(secondStr));
-												},
-												$selm$core$String$toInt(minuteStr));
-										},
-										$selm$core$String$toInt(hourStr));
-								},
-								$selm$core$String$toInt(dayStr));
-						},
-						$selm$core$String$toInt(monthStr));
-				},
-				$selm$core$String$toInt(yearStr));
+var $author$project$ArticlesData$monthParser = A2(
+	$selm$parser$Parser$andThen,
+	function (n) {
+		var _v0 = $author$project$ArticlesData$monthFromInt(n);
+		if (_v0.$ === 'Just') {
+			var value = _v0.a;
+			return $selm$parser$Parser$succeed(value);
 		} else {
-			return $selm$core$Maybe$Nothing;
+			return $selm$parser$Parser$problem('month out of range');
 		}
-	} else {
-		return $selm$core$Maybe$Nothing;
-	}
-};
+	},
+	$selm$parser$Parser$int);
+var $author$project$ArticlesData$optionalFraction = $selm$parser$Parser$oneOf(
+	_List_fromArray(
+		[
+			$selm$parser$Parser$ignorer(
+			$selm$parser$Parser$ignorer(
+				$selm$parser$Parser$succeed(_Utils_Tuple0))(
+				$selm$parser$Parser$symbol('.')))(
+			$selm$parser$Parser$chompWhile($selm$core$Char$isDigit)),
+			$selm$parser$Parser$succeed(_Utils_Tuple0)
+		]));
+var $author$project$ArticlesData$sqliteUtc = $selm$parser$Parser$keeper(
+	$selm$parser$Parser$keeper(
+		$selm$parser$Parser$keeper(
+			$selm$parser$Parser$keeper(
+				$selm$parser$Parser$keeper(
+					$selm$parser$Parser$keeper(
+						$selm$parser$Parser$keeper(
+							$selm$parser$Parser$succeed($author$project$ArticlesData$UtcParts))(
+							$selm$parser$Parser$ignorer($selm$parser$Parser$int)(
+								$selm$parser$Parser$symbol('-'))))(
+						$selm$parser$Parser$ignorer($author$project$ArticlesData$monthParser)(
+							$selm$parser$Parser$symbol('-'))))(
+					$selm$parser$Parser$ignorer($selm$parser$Parser$int)(
+						$selm$parser$Parser$symbol(' '))))(
+				$selm$parser$Parser$ignorer($selm$parser$Parser$int)(
+					$selm$parser$Parser$symbol(':'))))(
+			$selm$parser$Parser$ignorer($selm$parser$Parser$int)(
+				$selm$parser$Parser$symbol(':'))))(
+		$selm$parser$Parser$ignorer($selm$parser$Parser$int)($author$project$ArticlesData$optionalFraction)))(
+	$selm$parser$Parser$ignorer(
+		$selm$parser$Parser$succeed(0))($selm$parser$Parser$end));
 var $author$project$ArticlesData$posixFromSqliteUtc = function (raw) {
-	var _v0 = $author$project$ArticlesData$parseSqliteUtc(raw);
-	if (_v0.$ === 'Nothing') {
-		return $selm$core$Maybe$Nothing;
-	} else {
-		var parts = _v0.a;
-		var _v1 = $selm$time$NaiveDateTime$fromParts(parts);
-		if (_v1.$ === 'Nothing') {
-			return $selm$core$Maybe$Nothing;
-		} else {
-			var naive = _v1.a;
-			return $selm$core$Result$toMaybe(
-				A2($selm$time$NaiveDateTime$toPosix, $selm$time$Time$utc, naive));
-		}
-	}
+	return A2(
+		$selm$core$Maybe$andThen,
+		A2(
+			$selm$core$Basics$composeR,
+			$selm$time$NaiveDateTime$toPosix($selm$time$Time$utc),
+			$selm$core$Result$toMaybe),
+		A2(
+			$selm$core$Maybe$andThen,
+			$selm$time$NaiveDateTime$fromParts,
+			$selm$core$Result$toMaybe(
+				A2(
+					$selm$parser$Parser$run,
+					$author$project$ArticlesData$sqliteUtc,
+					$selm$core$String$trim(raw)))));
 };
 var $author$project$ArticlesData$toIso8601Utc = function (raw) {
 	var _v0 = $author$project$ArticlesData$posixFromSqliteUtc(raw);
