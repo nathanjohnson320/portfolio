@@ -22,6 +22,8 @@ node smoke.mjs
 
 Local preview: `npx wrangler dev` (assets from `./static`). Or use `node smoke.mjs` for SSR without Wrangler.
 
+`wrangler.toml` sets `assets.run_worker_first = ["/articles/*"]` so article GET/POST always hit the Worker. Without that, stale hybrid `public/*.html` assets (from earlier deploys) win GET and return empty `405` on POST.
+
 ## Comments
 
 Article pages SSR the comment list from Durable Object SQLite. The form POSTs back to `/articles/<id>` (no client JavaScript). Rate limit: one comment per article per hour per client (`SHA-256(RATE_LIMIT_PEPPER ++ ":" ++ IP)` — raw IPs are not stored).

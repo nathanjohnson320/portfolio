@@ -17,9 +17,11 @@ tag = "v1"
 new_sqlite_classes = ["SelmObject"]
 
 # Binaries and client glue. HTML pages are Html.toDocument from the Worker.
-# Cloudflare serves matching files before the Worker; /api/* and page routes hit Main.
+# Asset-first is fine for images/CSS, but /articles/* must hit the Worker: leftover
+# hybrid `public/*.html` assets (and CDN copies) otherwise win GET and 405 POST.
 [assets]
 directory = "./static"
+run_worker_first = ["/articles/*"]
 
 [[routes]]
 pattern = "career.paintbynate.art"
