@@ -7,9 +7,8 @@ node_modules
 .wrangler/
 .tool-versions
 
-# Worker build (commit wrapped JS so Cloudflare Workers Builds can deploy)
+# Worker build (commit JS so Cloudflare Workers Builds can deploy)
 /worker/elm-stuff
 /worker/build/**
 !/worker/build/js/
 !/worker/build/js/app.js
-!/worker/build/js/app.inner.js

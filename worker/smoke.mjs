@@ -1,5 +1,4 @@
 /** Smoke portfolio comment Worker APIs under Node (mock DO storage; no assets). */
-import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
@@ -171,12 +170,6 @@ function objectFor(name) {
   return objects.get(name);
 }
 
-function expectedHash(ip) {
-  return createHash("sha256")
-    .update(`test-pepper:${ip}`, "utf8")
-    .digest("hex");
-}
-
 async function check(pathname, expectStatus, expectBody, init = {}, headers = {}) {
   const response = await worker.fetch(
     new Request(`http://example.test${pathname}`, {
@@ -237,8 +230,4 @@ await check(api, 200, "Ada");
 await check(api, 200, "Grace");
 await check("/missing", 404, "not found");
 
-const hash = expectedHash("203.0.113.10");
-if (hash.length !== 64) {
-  throw new Error(`unexpected hash length: ${hash}`);
-}
 console.log("smoke passed");

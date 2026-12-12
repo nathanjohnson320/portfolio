@@ -29,11 +29,10 @@ Open [http://127.0.0.1:3000](http://127.0.0.1:3000).
 cd worker
 selm make
 selm wrangler check
-node wrap-entry.mjs   # wraps build/js/app.js to hash client IPs
 node smoke.mjs
 ```
 
-On Cloudflare, matching files under `public/` are served first; `/api/comments/<article-id>` hits the Worker. Rate limit: one comment per article per hour per client (IP hashed with `RATE_LIMIT_PEPPER` in `wrap-entry.mjs` — raw IPs are not stored).
+On Cloudflare, matching files under `public/` are served first; `/api/comments/<article-id>` hits the Worker. Rate limit: one comment per article per hour per client (`SHA-256(RATE_LIMIT_PEPPER ++ ":" ++ IP)` in Selm — raw IPs are not stored).
 
 Set a real `RATE_LIMIT_PEPPER` (and `SELM_MAILBOX_TOKEN`) via Wrangler vars/secrets before production deploy.
 
@@ -43,4 +42,4 @@ Set a real `RATE_LIMIT_PEPPER` (and `SELM_MAILBOX_TOKEN`) via Wrangler vars/secr
 selm deploy
 ```
 
-Runs `generate_articles`, `export --out public`, builds/wraps the Worker under `worker/`, then `wrangler deploy` from the repo root (where Cloudflare Workers Builds also looks for `wrangler.toml`).
+Runs `generate_articles`, `export --out public`, `selm make` under `worker/`, then `wrangler deploy` from the repo root (where Cloudflare Workers Builds also looks for `wrangler.toml`).

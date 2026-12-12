@@ -2,7 +2,7 @@ database module Comments exposing (add, ensure, listLines, recentCount)
 
 {-| SQLite `comments` table for portfolio blog posts.
 
-Rate limiting uses `client_hash` (SHA-256 of pepper + IP, computed in `entry.js`).
+Rate limiting uses `client_hash` (SHA-256 of pepper + IP, computed in `Main`).
 Raw IPs are never stored.
 -}
 

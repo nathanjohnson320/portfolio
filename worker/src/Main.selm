@@ -5,15 +5,19 @@ module Main exposing (main)
 Cloudflare serves files under `../public` first. Paths with no matching asset
 (for example `/api/comments/...`) hit this `Server.Program` gate.
 
-Client identity for rate limiting arrives as `_ch` on the URL, injected by
-`entry.js` (SHA-256 of pepper + IP). Raw IPs never reach this module.
+Rate-limit identity is `SHA-256(RATE_LIMIT_PEPPER ++ ":" ++ IP)` (hex). The IP
+comes from `CF-Connecting-IP` (else first `X-Forwarded-For` hop). Raw IPs are
+never stored — only the digest reaches `Comments`.
 -}
 
+import Bytes.Encode as Encode
 import CommentBox
 import Fetch
+import Hash
 import Platform.Cmd as Cmd exposing (Cmd)
 import Platform.Sub as Sub exposing (Sub)
 import Server
+import Server.Env
 import String
 import Supervisor exposing (Strategy(..))
 
@@ -76,35 +80,33 @@ handle request =
 
 postComment : Server.Request -> String -> Server.Response
 postComment request articleId =
-    case clientHashFromUrl (Fetch.url request) of
-        Nothing ->
-            Server.text 400 "missing client hash"
+    let
+        clientHash =
+            hashClient request
 
-        Just clientHash ->
-            let
-                raw =
-                    Server.bodyText request
+        raw =
+            Server.bodyText request
 
-                ( author, body ) =
-                    splitAuthorBody raw
-            in
-            if not (validArticleId articleId) then
-                Server.text 400 "invalid article id"
+        ( author, body ) =
+            splitAuthorBody raw
+    in
+    if not (validArticleId articleId) then
+        Server.text 400 "invalid article id"
 
-            else if String.isEmpty author || String.isEmpty body then
-                Server.text 400 "author and body required"
+    else if String.isEmpty author || String.isEmpty body then
+        Server.text 400 "author and body required"
 
-            else if String.length author > 80 then
-                Server.text 400 "author too long"
+    else if String.length author > 80 then
+        Server.text 400 "author too long"
 
-            else if String.length body > 4000 then
-                Server.text 400 "body too long"
+    else if String.length body > 4000 then
+        Server.text 400 "body too long"
 
-            else
-                Server.callMap CommentBox.subject
-                    5000
-                    (\r -> CommentBox.Add articleId author body clientHash r)
-                    mapAddReply
+    else
+        Server.callMap CommentBox.subject
+            5000
+            (\r -> CommentBox.Add articleId author body clientHash r)
+            mapAddReply
 
 mapAddReply : String -> Server.Response
 mapAddReply msg =
@@ -153,35 +155,53 @@ isArticleIdChar : Char -> Bool
 isArticleIdChar c =
     Char.isAlphaNum c || c == '-' || c == '_'
 
-clientHashFromUrl : String -> Maybe String
-clientHashFromUrl fullUrl =
-    case List.filter (String.startsWith "_ch=") (queryPairs fullUrl) of
-        pair :: _ ->
-            let
-                value =
-                    String.dropLeft 4 pair
-            in
-            if value == "" then
-                Nothing
+hashClient : Server.Request -> String
+hashClient request =
+    let
+        pepper =
+            case Server.Env.get "RATE_LIMIT_PEPPER" of
+                Just value ->
+                    value
 
-            else
-                Just value
+                Nothing ->
+                    case Server.Env.get "SELM_MAILBOX_TOKEN" of
+                        Just value ->
+                            value
 
-        [] ->
-            Nothing
+                        Nothing ->
+                            "change-me"
 
-queryPairs : String -> List String
-queryPairs fullUrl =
-    case String.split "?" fullUrl of
-        _ :: query :: _ ->
-            query
-                |> String.split "#"
-                |> List.head
-                |> Maybe.withDefault ""
-                |> String.split "&"
+        payload =
+            pepper ++ ":" ++ connectingIp request
+    in
+    Hash.toHex (Hash.sha256 (Encode.encode (Encode.string payload)))
 
-        _ ->
-            []
+connectingIp : Server.Request -> String
+connectingIp request =
+    case Server.requestHeader request "cf-connecting-ip" of
+        Just ip ->
+            String.trim ip
+
+        Nothing ->
+            case Server.requestHeader request "x-forwarded-for" of
+                Just forwarded ->
+                    forwarded
+                        |> String.split ","
+                        |> List.head
+                        |> Maybe.withDefault ""
+                        |> String.trim
+                        |> nonemptyOrUnknown
+
+                Nothing ->
+                    "unknown"
+
+nonemptyOrUnknown : String -> String
+nonemptyOrUnknown value =
+    if value == "" then
+        "unknown"
+
+    else
+        value
 
 splitAuthorBody : String -> ( String, String )
 splitAuthorBody raw =
