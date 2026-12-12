@@ -12915,7 +12915,6 @@ var $selm$server$Server$bodyText = $selm$fetch$Fetch$bodyText;
 var $author$project$Pages$Article$BadRequest = function (a) {
 	return {$: 'BadRequest', a: a};
 };
-var $selm$server$Server$Env$get = _Server_envGet;
 var $selm$hash$Hash$toHex = _Hash_toHex;
 var $selm$bytes$Bytes$LE = {$: 'LE'};
 var $selm$bytes$Bytes$Encode$write = F3(
@@ -13063,46 +13062,41 @@ var $selm$core$Maybe$withDefault = F2(
 	});
 var $selm$fetch$Fetch$requestHeader = _Fetch_requestHeader;
 var $selm$server$Server$requestHeader = $selm$fetch$Fetch$requestHeader;
-var $author$project$Main$nonemptyOrUnknown = function (value) {
-	return (value === '') ? 'unknown' : value;
-};
 var $author$project$Main$connectingIp = function (request) {
 	var _v0 = A2($selm$server$Server$requestHeader, request, 'cf-connecting-ip');
 	if (_v0.$ === 'Just') {
 		var ip = _v0.a;
-		return $selm$core$String$trim(ip);
+		var trimmed = $selm$core$String$trim(ip);
+		return (trimmed === '') ? 'unknown' : trimmed;
 	} else {
-		var _v1 = A2($selm$server$Server$requestHeader, request, 'x-forwarded-for');
-		if (_v1.$ === 'Just') {
-			var forwarded = _v1.a;
-			return $author$project$Main$nonemptyOrUnknown(
-				$selm$core$String$trim(
-					A2(
-						$selm$core$Maybe$withDefault,
-						'',
-						$selm$core$List$head(
-							A2($selm$core$String$split, ',', forwarded)))));
+		return 'unknown';
+	}
+};
+var $selm$server$Server$Env$get = _Server_envGet;
+var $author$project$Main$configuredSecret = function (value) {
+	var trimmed = $selm$core$String$trim(value);
+	return ((trimmed === '') || (trimmed === 'change-me')) ? $selm$core$Maybe$Nothing : $selm$core$Maybe$Just(trimmed);
+};
+var $author$project$Main$rateLimitPepper = function (_v0) {
+	var _v1 = $selm$server$Server$Env$get('RATE_LIMIT_PEPPER');
+	if (_v1.$ === 'Just') {
+		var value = _v1.a;
+		return $author$project$Main$configuredSecret(value);
+	} else {
+		var _v2 = $selm$server$Server$Env$get('SELM_MAILBOX_TOKEN');
+		if (_v2.$ === 'Just') {
+			var value = _v2.a;
+			return $author$project$Main$configuredSecret(value);
 		} else {
-			return 'unknown';
+			return $selm$core$Maybe$Nothing;
 		}
 	}
 };
 var $author$project$Main$hashClient = function (request) {
-	var pepper = function () {
-		var _v0 = $selm$server$Server$Env$get('RATE_LIMIT_PEPPER');
-		if (_v0.$ === 'Just') {
-			var value = _v0.a;
-			return value;
-		} else {
-			var _v1 = $selm$server$Server$Env$get('SELM_MAILBOX_TOKEN');
-			if (_v1.$ === 'Just') {
-				var value = _v1.a;
-				return value;
-			} else {
-				return 'change-me';
-			}
-		}
-	}();
+	var pepper = A2(
+		$selm$core$Maybe$withDefault,
+		'unavailable',
+		$author$project$Main$rateLimitPepper(_Utils_Tuple0));
 	var payload = pepper + (':' + $author$project$Main$connectingIp(request));
 	return $selm$hash$Hash$toHex(
 		$selm$hash$Hash$sha256(
@@ -13137,7 +13131,7 @@ var $author$project$Main$mapAddThenRender = F2(
 		return (msg === 'rate_limited') ? A2($author$project$Main$articleWithNotice, post, $author$project$Pages$Article$RateLimited) : (A2($selm$core$String$startsWith, 'created:', msg) ? A2($author$project$Main$articleWithNotice, post, $author$project$Pages$Article$Posted) : A2(
 			$author$project$Main$articleWithNotice,
 			post,
-			$author$project$Pages$Article$Failed(msg)));
+			$author$project$Pages$Article$Failed('Could not save your comment. Please try again.')));
 	});
 var $selm$core$String$replace = F3(
 	function (before, after, string) {
@@ -13240,14 +13234,73 @@ var $author$project$Main$parseFormComment = function (raw) {
 		A2($author$project$Main$formField, 'author', raw),
 		A2($author$project$Main$formField, 'body', raw));
 };
+var $selm$fetch$Fetch$url = _Fetch_url;
+var $selm$server$Server$url = $selm$fetch$Fetch$url;
+var $author$project$Main$requestOrigin = function (request) {
+	var fromUrl = function () {
+		var _v0 = A2(
+			$selm$core$String$split,
+			'/',
+			$selm$server$Server$url(request));
+		if (((_v0.b && _v0.b.b) && (_v0.b.a === '')) && _v0.b.b.b) {
+			var scheme = _v0.a;
+			var _v1 = _v0.b;
+			var _v2 = _v1.b;
+			var host = _v2.a;
+			return ((scheme === 'http:') || (scheme === 'https:')) ? _List_fromArray(
+				[
+					A2($selm$core$String$dropRight, 1, scheme) + ('://' + host)
+				]) : _List_Nil;
+		} else {
+			return _List_Nil;
+		}
+	}();
+	return A2(
+		$selm$core$List$filter,
+		function (origin) {
+			return origin !== '';
+		},
+		A2($selm$core$List$cons, $author$project$SiteMeta$baseUrl, fromUrl));
+};
+var $author$project$Main$sameSiteCommentPost = function (request) {
+	var allowed = $author$project$Main$requestOrigin(request);
+	var _v0 = A2($selm$server$Server$requestHeader, request, 'origin');
+	if (_v0.$ === 'Just') {
+		var origin = _v0.a;
+		return A2(
+			$selm$core$List$member,
+			$selm$core$String$trim(origin),
+			allowed);
+	} else {
+		var _v1 = A2($selm$server$Server$requestHeader, request, 'referer');
+		if (_v1.$ === 'Just') {
+			var referer = _v1.a;
+			return A2(
+				$selm$core$List$any,
+				function (origin) {
+					return A2($selm$core$String$startsWith, origin + '/', referer) || _Utils_eq(referer, origin);
+				},
+				allowed);
+		} else {
+			return false;
+		}
+	}
+};
 var $author$project$Main$articlePost = F2(
 	function (request, post) {
-		var clientHash = $author$project$Main$hashClient(request);
 		var _v0 = $author$project$Main$parseFormComment(
 			$selm$server$Server$bodyText(request));
 		var author = _v0.a;
 		var body = _v0.b;
-		return ($selm$core$String$isEmpty(author) || $selm$core$String$isEmpty(body)) ? A2(
+		return (!$author$project$Main$sameSiteCommentPost(request)) ? A2(
+			$author$project$Main$articleWithNotice,
+			post,
+			$author$project$Pages$Article$BadRequest('Comment must be posted from this site.')) : (_Utils_eq(
+			$author$project$Main$rateLimitPepper(_Utils_Tuple0),
+			$selm$core$Maybe$Nothing) ? A2(
+			$author$project$Main$articleWithNotice,
+			post,
+			$author$project$Pages$Article$BadRequest('Comments are temporarily unavailable.')) : (($selm$core$String$isEmpty(author) || $selm$core$String$isEmpty(body)) ? A2(
 			$author$project$Main$articleWithNotice,
 			post,
 			$author$project$Pages$Article$BadRequest('Name and comment are required.')) : (($selm$core$String$length(author) > 80) ? A2(
@@ -13261,11 +13314,17 @@ var $author$project$Main$articlePost = F2(
 			$author$project$CommentBox$subject,
 			5000,
 			function (r) {
-				return A5($author$project$CommentBox$Add, post.id, author, body, clientHash, r);
+				return A5(
+					$author$project$CommentBox$Add,
+					post.id,
+					author,
+					body,
+					$author$project$Main$hashClient(request),
+					r);
 			},
 			function (msg) {
 				return A2($author$project$Main$mapAddThenRender, post, msg);
-			})));
+			})))));
 	});
 var $author$project$Rss$escape = function (text) {
 	return A3(
