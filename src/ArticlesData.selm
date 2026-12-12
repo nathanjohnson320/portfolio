@@ -1,4 +1,4 @@
-module ArticlesData exposing (Article, formatDate)
+module ArticlesData exposing (Article, formatDate, formatDateTime, toIso8601Utc)
 
 {-| Article metadata and helpers. Bodies live in `Generated.Articles`.
 -}
@@ -28,6 +28,118 @@ formatDate date =
 
         _ ->
             date
+
+{-| SQLite `YYYY-MM-DD HH:MM:SS` (UTC) → `Month D, YYYY at H:MM AM/PM UTC`.
+-}
+formatDateTime : String -> String
+formatDateTime raw =
+    case parseDateTime raw of
+        Just { year, month, day, hour, minute } ->
+            formatDate (year ++ "-" ++ month ++ "-" ++ day)
+                ++ " at "
+                ++ formatClock hour minute
+                ++ " UTC"
+
+        Nothing ->
+            raw
+
+{-| SQLite UTC datetime → HTML `datetime` value (`YYYY-MM-DDTHH:MM:SSZ`).
+-}
+toIso8601Utc : String -> String
+toIso8601Utc raw =
+    case parseDateTime raw of
+        Just { year, month, day, hour, minute, second } ->
+            year ++ "-" ++ month ++ "-" ++ day ++ "T" ++ hour ++ ":" ++ minute ++ ":" ++ second ++ "Z"
+
+        Nothing ->
+            raw
+
+type alias DateTimeParts =
+    { year : String
+    , month : String
+    , day : String
+    , hour : String
+    , minute : String
+    , second : String
+    }
+
+parseDateTime : String -> Maybe DateTimeParts
+parseDateTime raw =
+    case String.split " " (String.trim raw) of
+        date :: time :: [] ->
+            case ( String.split "-" date, String.split ":" time ) of
+                ( year :: month :: day :: [], hour :: minute :: secondAndRest ) ->
+                    let
+                        second =
+                            case secondAndRest of
+                                s :: _ ->
+                                    -- Drop fractional seconds if SQLite ever emits them.
+                                    case String.split "." s of
+                                        whole :: _ ->
+                                            whole
+
+                                        [] ->
+                                            "00"
+
+                                [] ->
+                                    "00"
+                    in
+                    if String.length year == 4 then
+                        Just
+                            { year = year
+                            , month = pad2 month
+                            , day = pad2 day
+                            , hour = pad2 hour
+                            , minute = pad2 minute
+                            , second = pad2 second
+                            }
+
+                    else
+                        Nothing
+
+                _ ->
+                    Nothing
+
+        _ ->
+            Nothing
+
+formatClock : String -> String -> String
+formatClock hour minute =
+    case String.toInt hour of
+        Just h ->
+            let
+                h12 =
+                    case modBy 12 h of
+                        0 ->
+                            12
+
+                        n ->
+                            n
+
+                suffix =
+                    if h < 12 then
+                        "AM"
+
+                    else
+                        "PM"
+            in
+            String.fromInt h12 ++ ":" ++ pad2 minute ++ " " ++ suffix
+
+        Nothing ->
+            hour ++ ":" ++ minute
+
+pad2 : String -> String
+pad2 value =
+    case String.toInt value of
+        Just n ->
+            if n < 10 then
+                "0" ++ String.fromInt n
+
+            else
+                String.fromInt n
+
+        Nothing ->
+            value
 
 monthName : String -> String
 monthName month =

@@ -10486,6 +10486,117 @@ var $author$project$Pages$Article$noticeView = function (notice) {
 					]));
 	}
 };
+var $author$project$ArticlesData$pad2 = function (value) {
+	var _v0 = $selm$core$String$toInt(value);
+	if (_v0.$ === 'Just') {
+		var n = _v0.a;
+		return (n < 10) ? ('0' + $selm$core$String$fromInt(n)) : $selm$core$String$fromInt(n);
+	} else {
+		return value;
+	}
+};
+var $author$project$ArticlesData$parseDateTime = function (raw) {
+	var _v0 = A2(
+		$selm$core$String$split,
+		' ',
+		$selm$core$String$trim(raw));
+	if ((_v0.b && _v0.b.b) && (!_v0.b.b.b)) {
+		var date = _v0.a;
+		var _v1 = _v0.b;
+		var time = _v1.a;
+		var _v2 = _Utils_Tuple2(
+			A2($selm$core$String$split, '-', date),
+			A2($selm$core$String$split, ':', time));
+		if (((((_v2.a.b && _v2.a.b.b) && _v2.a.b.b.b) && (!_v2.a.b.b.b.b)) && _v2.b.b) && _v2.b.b.b) {
+			var _v3 = _v2.a;
+			var year = _v3.a;
+			var _v4 = _v3.b;
+			var month = _v4.a;
+			var _v5 = _v4.b;
+			var day = _v5.a;
+			var _v6 = _v2.b;
+			var hour = _v6.a;
+			var _v7 = _v6.b;
+			var minute = _v7.a;
+			var secondAndRest = _v7.b;
+			var second = function () {
+				if (secondAndRest.b) {
+					var s = secondAndRest.a;
+					var _v9 = A2($selm$core$String$split, '.', s);
+					if (_v9.b) {
+						var whole = _v9.a;
+						return whole;
+					} else {
+						return '00';
+					}
+				} else {
+					return '00';
+				}
+			}();
+			return ($selm$core$String$length(year) === 4) ? $selm$core$Maybe$Just(
+				{
+					day: $author$project$ArticlesData$pad2(day),
+					hour: $author$project$ArticlesData$pad2(hour),
+					year: year,
+					month: $author$project$ArticlesData$pad2(month),
+					minute: $author$project$ArticlesData$pad2(minute),
+					second: $author$project$ArticlesData$pad2(second)
+				}) : $selm$core$Maybe$Nothing;
+		} else {
+			return $selm$core$Maybe$Nothing;
+		}
+	} else {
+		return $selm$core$Maybe$Nothing;
+	}
+};
+var $author$project$ArticlesData$toIso8601Utc = function (raw) {
+	var _v0 = $author$project$ArticlesData$parseDateTime(raw);
+	if (_v0.$ === 'Just') {
+		var second = _v0.a.second;
+		var minute = _v0.a.minute;
+		var hour = _v0.a.hour;
+		var day = _v0.a.day;
+		var month = _v0.a.month;
+		var year = _v0.a.year;
+		return year + ('-' + (month + ('-' + (day + ('T' + (hour + (':' + (minute + (':' + (second + 'Z'))))))))));
+	} else {
+		return raw;
+	}
+};
+var $selm$core$Basics$modBy = _Basics_modBy;
+var $author$project$ArticlesData$formatClock = F2(
+	function (hour, minute) {
+		var _v0 = $selm$core$String$toInt(hour);
+		if (_v0.$ === 'Just') {
+			var h = _v0.a;
+			var suffix = (h < 12) ? 'AM' : 'PM';
+			var h12 = function () {
+				var _v1 = A2($selm$core$Basics$modBy, 12, h);
+				if (!_v1) {
+					return 12;
+				} else {
+					var n = _v1;
+					return n;
+				}
+			}();
+			return $selm$core$String$fromInt(h12) + (':' + ($author$project$ArticlesData$pad2(minute) + (' ' + suffix)));
+		} else {
+			return hour + (':' + minute);
+		}
+	});
+var $author$project$ArticlesData$formatDateTime = function (raw) {
+	var _v0 = $author$project$ArticlesData$parseDateTime(raw);
+	if (_v0.$ === 'Just') {
+		var minute = _v0.a.minute;
+		var hour = _v0.a.hour;
+		var day = _v0.a.day;
+		var month = _v0.a.month;
+		var year = _v0.a.year;
+		return $author$project$ArticlesData$formatDate(year + ('-' + (month + ('-' + day)))) + (' at ' + (A2($author$project$ArticlesData$formatClock, hour, minute) + ' UTC'));
+	} else {
+		return raw;
+	}
+};
 var $author$project$Pages$Article$commentView = function (comment) {
 	return A2(
 		$selm$html$Html$article,
@@ -10518,11 +10629,15 @@ var $author$project$Pages$Article$commentView = function (comment) {
 						'time',
 						_List_fromArray(
 							[
-								A2($selm$html$Html$Attributes$attribute, 'datetime', comment.createdAt)
+								A2(
+								$selm$html$Html$Attributes$attribute,
+								'datetime',
+								$author$project$ArticlesData$toIso8601Utc(comment.createdAt))
 							]),
 						_List_fromArray(
 							[
-								$selm$html$Html$text(comment.createdAt + ' UTC')
+								$selm$html$Html$text(
+								$author$project$ArticlesData$formatDateTime(comment.createdAt))
 							]))
 					])),
 				A2(
