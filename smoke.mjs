@@ -1,15 +1,27 @@
 /** Smoke portfolio Worker: Html SSR pages + article comment form (mock DO; no assets). */
-import fs from "node:fs";
+import { register } from "node:module";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-// Prefer unwrapped bundle for Node smoke (`cloudflare:workers` is Wrangler-only).
-const inner = path.join(root, "build/js/app.inner.js");
-const appPath = fs.existsSync(inner) ? inner : path.join(root, "build/js/app.js");
-const appUrl = pathToFileURL(appPath).href;
+
+// Selm emits `import { DurableObject } from "cloudflare:workers"` (Wrangler-only).
+// Node smoke stubs that module so the same app.js can load here.
+register(`data:text/javascript,${encodeURIComponent(`
+export async function resolve(specifier, context, nextResolve) {
+  if (specifier === "cloudflare:workers") {
+    return {
+      shortCircuit: true,
+      url: "data:text/javascript,export class DurableObject { constructor(ctx, env) { this.ctx = ctx; this.env = env; } }",
+    };
+  }
+  return nextResolve(specifier, context);
+}
+`)}`);
+
+const appUrl = pathToFileURL(path.join(root, "build/js/app.js")).href;
 const mod = await import(appUrl);
 const { SelmObject } = mod;
 const worker = mod.default;

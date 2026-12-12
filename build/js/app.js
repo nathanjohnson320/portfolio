@@ -1,4 +1,3 @@
-/* portfolio-do-wrap */
 import { DurableObject } from "cloudflare:workers";
 const __selmScope = {};
 (function(scope){
@@ -12793,4 +12792,3 @@ export default {
 };
 
 //# sourceMappingURL=app.js.map
-
