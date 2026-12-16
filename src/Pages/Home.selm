@@ -78,7 +78,8 @@ resume =
     Html.div [ Attr.class "resume" ]
         [ Html.h2 [] [ Html.text "Work" ]
         , Html.ol [ Attr.class "roles" ]
-            [ role "STORD" "Senior Fullstack Engineer" "/img/logos/stord.png" "2021" "Present"
+            [ role "Portless" "Senior Software Engineer" "/img/logos/portless.png" "2026" "Present"
+            , role "STORD" "Senior Fullstack Engineer" "/img/logos/stord.png" "2021" "2026"
             , role "Sprout ITAD" "Senior Software Engineer" "/img/logos/sprout.png" "2020" "2021"
             , role "Passport" "Software Engineer III" "/img/logos/passport.png" "2019" "2020"
             , role "Red Ventures" "Senior Software Engineer" "/img/logos/red-ventures.png" "2014" "2019"
