@@ -7,7 +7,7 @@ import ArticlesData exposing (Article)
 
 all : List Article
 all =
-    [ { id = "2026-12-10-end-of-the-road copy"
+    [ { id = "2026-12-14-new-stuff"
       , title = "New Stuff"
       , description = "Ramping up in the era of AI"
       , date = "2026-12-14"
