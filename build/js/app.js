@@ -12252,34 +12252,55 @@ var $author$project$ArticlesData$monthParser = A2(
 var $author$project$ArticlesData$optionalFraction = $selm$parser$Parser$oneOf(
 	_List_fromArray(
 		[
-			$selm$parser$Parser$ignorer(
-			$selm$parser$Parser$ignorer(
-				$selm$parser$Parser$succeed(_Utils_Tuple0))(
-				$selm$parser$Parser$symbol('.')))(
+			A2(
+			$selm$parser$Parser$ignorer,
+			A2(
+				$selm$parser$Parser$ignorer,
+				$selm$parser$Parser$succeed(_Utils_Tuple0),
+				$selm$parser$Parser$symbol('.')),
 			$selm$parser$Parser$chompWhile($selm$core$Char$isDigit)),
 			$selm$parser$Parser$succeed(_Utils_Tuple0)
 		]));
-var $author$project$ArticlesData$sqliteUtc = $selm$parser$Parser$keeper(
-	$selm$parser$Parser$keeper(
-		$selm$parser$Parser$keeper(
-			$selm$parser$Parser$keeper(
-				$selm$parser$Parser$keeper(
-					$selm$parser$Parser$keeper(
-						$selm$parser$Parser$keeper(
-							$selm$parser$Parser$succeed($author$project$ArticlesData$UtcParts))(
-							$selm$parser$Parser$ignorer($selm$parser$Parser$int)(
-								$selm$parser$Parser$symbol('-'))))(
-						$selm$parser$Parser$ignorer($author$project$ArticlesData$monthParser)(
-							$selm$parser$Parser$symbol('-'))))(
-					$selm$parser$Parser$ignorer($selm$parser$Parser$int)(
-						$selm$parser$Parser$symbol(' '))))(
-				$selm$parser$Parser$ignorer($selm$parser$Parser$int)(
-					$selm$parser$Parser$symbol(':'))))(
-			$selm$parser$Parser$ignorer($selm$parser$Parser$int)(
-				$selm$parser$Parser$symbol(':'))))(
-		$selm$parser$Parser$ignorer($selm$parser$Parser$int)($author$project$ArticlesData$optionalFraction)))(
-	$selm$parser$Parser$ignorer(
-		$selm$parser$Parser$succeed(0))($selm$parser$Parser$end));
+var $author$project$ArticlesData$sqliteUtc = A2(
+	$selm$parser$Parser$keeper,
+	A2(
+		$selm$parser$Parser$keeper,
+		A2(
+			$selm$parser$Parser$keeper,
+			A2(
+				$selm$parser$Parser$keeper,
+				A2(
+					$selm$parser$Parser$keeper,
+					A2(
+						$selm$parser$Parser$keeper,
+						A2(
+							$selm$parser$Parser$keeper,
+							$selm$parser$Parser$succeed($author$project$ArticlesData$UtcParts),
+							A2(
+								$selm$parser$Parser$ignorer,
+								$selm$parser$Parser$int,
+								$selm$parser$Parser$symbol('-'))),
+						A2(
+							$selm$parser$Parser$ignorer,
+							$author$project$ArticlesData$monthParser,
+							$selm$parser$Parser$symbol('-'))),
+					A2(
+						$selm$parser$Parser$ignorer,
+						$selm$parser$Parser$int,
+						$selm$parser$Parser$symbol(' '))),
+				A2(
+					$selm$parser$Parser$ignorer,
+					$selm$parser$Parser$int,
+					$selm$parser$Parser$symbol(':'))),
+			A2(
+				$selm$parser$Parser$ignorer,
+				$selm$parser$Parser$int,
+				$selm$parser$Parser$symbol(':'))),
+		A2($selm$parser$Parser$ignorer, $selm$parser$Parser$int, $author$project$ArticlesData$optionalFraction)),
+	A2(
+		$selm$parser$Parser$ignorer,
+		$selm$parser$Parser$succeed(0),
+		$selm$parser$Parser$end));
 var $author$project$ArticlesData$posixFromSqliteUtc = function (raw) {
 	return A2(
 		$selm$core$Maybe$andThen,

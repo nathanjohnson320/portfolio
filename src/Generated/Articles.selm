@@ -7,7 +7,13 @@ import ArticlesData exposing (Article)
 
 all : List Article
 all =
-    [ { id = "2026-12-10-end-of-the-road"
+    [ { id = "2026-12-10-end-of-the-road copy"
+      , title = "New Stuff"
+      , description = "Ramping up in the era of AI"
+      , date = "2026-12-14"
+      , body = "Started my new job this past Friday. It's my first new gig in 5+ years and the first in the era of AI. I've had a number of interviews in the past couple years and I kind of knew in the past 8 months at least AI was drastically changing things. I didn't realize how much it was changing things though.\n\nOne thing I can say for sure is that onboarding is ten billion times easier. MCP connections to jira/confluence/github can summarize an entire company's history in like 2 minutes. I have access to literally all the information possible to get up to speed and jump into the codebase instantly.\n\nGranted, this doesn't include domain knowledge but luckily the company I moved to is in a similar space so all of the terms and processes are basically the same. Logistics doesn't really move a lot or quickly, and a lot of the companies reuse the same concepts so it's nice to have this part kind of handled. Language wise I have to brush up on golang again but it's not super crticial because LLMs are fairly decent at writing it. Would I rather write a functional language? Yeah. But languages don't really matter as much as the domain at this point, well at least not for my long term career.\n\nI'd say all in all at least LLMs have improved the onboarding process. I still think they suck the soul out of my day job, but it's not so bad I guess. Just need to fill my time with more hobbies like painting."
+      }
+    , { id = "2026-12-10-end-of-the-road"
       , title = "End of the Road"
       , description = "Thinking about the past 5 years of engineering on my last day at STORD"
       , date = "2026-12-10"
